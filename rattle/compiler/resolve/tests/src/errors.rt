@@ -461,6 +461,13 @@ fn target_lists_are_canonical_and_dependencies_support_every_target() {
     );
 }
 
+#[test]
+fn unsupported_operating_system_targets_are_rejected() {
+    for target in ["x86_64-macos", "aarch64-macos", "x86_64-windows", "aarch64-windows"] {
+        assert_refused(&format!("#![targets(\"{target}\")]"), Error::UnknownTarget);
+    }
+}
+
 fn assert_invalid_intrinsic(text: &str) {
     let errors = resolve("std", text, &[core()]).1;
     assert_eq!(
