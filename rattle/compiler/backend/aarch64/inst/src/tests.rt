@@ -1,0 +1,30 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Bit-exact vectors for the isolated ADD and RET encodings.
+
+use super::{add_x, ret_x};
+
+#[test]
+fn encodes_add_x0_x0_x1_little_endian() {
+    assert_eq!(add_x(0, 0, 1), Some([0x00, 0x00, 0x01, 0x8B]));
+}
+
+#[test]
+fn encodes_add_xzr_xzr_xzr() {
+    assert_eq!(add_x(31, 31, 31), Some([0xFF, 0x03, 0x1F, 0x8B]));
+}
+
+#[test]
+fn rejects_register_numbers_outside_the_instruction_fields() {
+    assert_eq!(add_x(32, 0, 1), None);
+    assert_eq!(add_x(0, 32, 1), None);
+    assert_eq!(add_x(0, 0, 32), None);
+    assert_eq!(ret_x(32), None);
+}
+
+#[test]
+fn encodes_ret_x30_and_ret_x0_little_endian() {
+    assert_eq!(ret_x(30), Some([0xC0, 0x03, 0x5F, 0xD6]));
+    assert_eq!(ret_x(0), Some([0x00, 0x00, 0x5F, 0xD6]));
+}

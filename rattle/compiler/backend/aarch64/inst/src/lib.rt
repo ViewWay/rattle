@@ -1,0 +1,37 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! The first AArch64 instruction encodings. This is an isolated encoding
+//! primitive, not a MIR backend, ABI implementation, or executable builder.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+/// Encodes `ADD Xd, Xn, Xm` (64-bit, shifted-register form) as little-endian
+/// instruction bytes. Register 31 denotes XZR in this form, not SP.
+///
+/// Returns `None` if any register number is outside the architectural 0..=31
+/// encoding range.
+pub fn add_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    let word = 0x8B00_0000u32 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `RET Xn` as little-endian instruction bytes. Register 31 denotes
+/// XZR; the default architectural return register is X30.
+///
+/// Returns `None` if the register number is outside the architectural 0..=31
+/// encoding range.
+pub fn ret_x(rn: u8) -> Option<[u8; 4]> {
+    if rn > 31 {
+        return None;
+    }
+    let word = 0xD65F_0000u32 | ((rn as u32) << 5);
+    Some(word.to_le_bytes())
+}
