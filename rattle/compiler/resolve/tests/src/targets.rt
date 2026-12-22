@@ -1,0 +1,38 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Target tags are part of the interface format, including the original x86-64 tag.
+
+use encoding::{DecodeErrorKind, from_payload, to_payload};
+use resolve::BuildTarget;
+
+#[test]
+fn target_tags_stay_compatible_with_existing_interfaces() {
+    for (target, tag) in [
+        (BuildTarget::X64Linux, 0u8),
+        (BuildTarget::Aarch64Linux, 1u8),
+    ] {
+        assert_eq!(to_payload(&target), vec![tag]);
+        assert_eq!(from_payload::<BuildTarget>(&[tag]).expect("a known target"), target);
+        let saved = encoding::to_bytes(&target);
+        assert_eq!(encoding::from_bytes::<BuildTarget>(&saved).expect("it reads back"), target);
+    }
+}
+
+#[test]
+fn every_other_target_tag_is_refused() {
+    for tag in 2u8..=255u8 {
+        let error = from_payload::<BuildTarget>(&[tag]).expect_err("an unknown target");
+        assert_eq!(error.kind(), DecodeErrorKind::InvalidValue);
+    }
+}
+
+#[test]
+fn target_payloads_are_exactly_one_byte() {
+    let error = from_payload::<BuildTarget>(&[]).expect_err("a missing target tag");
+    assert_eq!(error.kind(), DecodeErrorKind::UnexpectedEnd);
+    for tag in [0u8, 1u8] {
+        let error = from_payload::<BuildTarget>(&[tag, 0]).expect_err("trailing data");
+        assert_eq!(error.kind(), DecodeErrorKind::TrailingBytes);
+    }
+}

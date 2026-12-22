@@ -1,0 +1,65 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A declared target is not a backend, and changing targets invalidates old code.
+
+use driver::{Error, Session};
+use engine::Mode;
+use files::Memory;
+use limits::{CompilationConfig, EffortConfig};
+use pool::Pool;
+use resolve::BuildTarget;
+
+const ROOT: &str = "src/lib.rt";
+
+#[test]
+fn target_edits_do_not_reuse_an_object_for_an_excluded_backend() {
+    let pool = Pool::new(1);
+    for mode in [Mode::OneShot, Mode::Incremental] {
+        let mut session = Session::new(
+            mode,
+            "app",
+            CompilationConfig::default(),
+            EffortConfig::default(),
+            Vec::new(),
+            &[],
+        );
+        let mut files = Memory::new();
+        for (attribute, expected) in [
+            ("", vec![BuildTarget::X64Linux]),
+            ("#![targets(\"aarch64-linux\")]", vec![BuildTarget::Aarch64Linux]),
+            ("#![targets(\"x86_64-linux\")]", vec![BuildTarget::X64Linux]),
+            ("#![targets()]", vec![]),
+            (
+                "#![targets(\"aarch64-linux\", \"x86_64-linux\")]",
+                vec![BuildTarget::X64Linux, BuildTarget::Aarch64Linux],
+            ),
+            ("#![targets(\"aarch64-linux\")]", vec![BuildTarget::Aarch64Linux]),
+            ("", vec![BuildTarget::X64Linux]),
+        ] {
+            // Only the crate attribute changes: a cached object must not hide that edit.
+            let text = format!("{attribute} pub fn f() {{}}");
+            files.insert(ROOT, text.as_bytes().to_vec());
+            session.load(&files, ROOT, &pool).expect("it loads");
+
+            // Front-end interfaces are useful even when no backend accepts their targets.
+            let interface = session.interface(&pool).expect("its interface is checked");
+            assert_eq!(interface.targets(), expected.as_slice());
+            let supports_backend = expected.contains(&BuildTarget::X64Linux);
+            // Repeat the query to cover the cached success and cached refusal paths too.
+            for _ in 0..2usize {
+                match session.object(&pool) {
+                    Ok(_) => assert!(supports_backend, "{attribute}"),
+                    Err(errors) => {
+                        assert!(!supports_backend, "{attribute}: {errors:?}");
+                        assert_eq!(errors.len(), 1);
+                        assert!(errors.first().is_some_and(|it| matches!(
+                            it.error(),
+                            Error::UnsupportedTarget(BuildTarget::X64Linux)
+                        )));
+                    }
+                }
+            }
+        }
+    }
+}

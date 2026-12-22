@@ -42,7 +42,8 @@ case "$phase" in
   tests)
     test -x build/rattle
     bazel test --jobs=2 --define checked=off --test_output=all \
-      //compiler/resolve/tests:resolve_tests_run
+      //compiler/resolve/tests:resolve_tests_run \
+      //compiler/driver/tests:driver_tests_run
     ;;
   *) echo "Unknown bootstrap phase: $phase" >&2; exit 2 ;;
 esac

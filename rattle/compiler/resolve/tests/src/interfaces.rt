@@ -3,7 +3,7 @@
 
 use crate::fixture::{accepted, core, core_with, id, resolve};
 use expecting::ExpectInItems;
-use resolve::{Error, Interface, Loaded};
+use resolve::{BuildTarget, Error, Interface, Loaded};
 
 fn library(text: &str) -> Interface {
     interface_of("a", text)
@@ -23,6 +23,51 @@ fn above(a: &str, krate: &str, text: &str) -> Interface {
 #[test]
 fn an_interface_reads_back() {
     assert!(Interface::from_bytes(core().to_bytes()).is_ok_and(|it| it.is_same(&core())));
+}
+
+#[test]
+fn target_lists_survive_interface_storage_and_rebuilding() {
+    for targets in [
+        "#![targets()]",
+        "#![targets(\"x86_64-linux\")]",
+        "#![targets(\"aarch64-linux\")]",
+        "#![targets(\"aarch64-linux\", \"x86_64-linux\", \"aarch64-linux\")]",
+    ] {
+        let original = core_with(targets);
+        let stored = as_file(&original);
+        assert_eq!(stored.targets(), original.targets());
+        assert!(stored.is_same(&original));
+        let restored = rebuilt(&original);
+        assert_eq!(restored.targets(), original.targets());
+        assert!(restored.is_same(&original));
+
+        // Decode the dependency's targets before resolving and saving a user crate.
+        let user = over(&stored, "a", targets);
+        let loaded = as_file(&user);
+        assert_eq!(loaded.targets(), original.targets());
+        assert!(loaded.is_same(&user));
+        accepted("b", targets, &[stored, loaded]);
+    }
+}
+
+#[test]
+fn a_stored_dependency_retains_its_target_restriction() {
+    let dual_core = as_file(&core_with("#![targets(\"x86_64-linux\", \"aarch64-linux\")]"));
+    for (targets, missing) in [
+        ("#![targets(\"x86_64-linux\")]", BuildTarget::Aarch64Linux),
+        ("#![targets(\"aarch64-linux\")]", BuildTarget::X64Linux),
+    ] {
+        let library = as_file(&over(&dual_core, "a", targets));
+        let (_, errors) = resolve(
+            "b",
+            "#![targets(\"x86_64-linux\", \"aarch64-linux\")]",
+            &[dual_core.clone(), library],
+        );
+        assert_eq!(
+            errors.first().map(|it| it.error),
+            Some(Error::DependencyLacksTarget(missing))
+        );
+    }
 }
 
 #[test]

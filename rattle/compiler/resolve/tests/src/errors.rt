@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::fixture::{accepted, core, resolve};
+use crate::fixture::{accepted, core, core_with, resolve};
 use limits::Limit;
 use resolve::{BuildTarget, Error, ImplError, Interface};
 
@@ -374,23 +374,25 @@ fn only_core_reports() {
 
 #[test]
 fn editions_and_targets() {
+    assert_eq!(BuildTarget::X64Linux.name(), "x86_64-linux");
+    assert_eq!(BuildTarget::Aarch64Linux.name(), "aarch64-linux");
+
     assert_refused("#![edition = \"2015\"]", Error::UnknownEdition);
     assert_refused("#![targets(\"wasm64\")]", Error::UnknownTarget);
     assert_refused("#![targets()] #![targets()]", Error::RepeatedAttribute);
     assert_refused("mod m { #![edition = \"2026\"] }", Error::OnlyOnCrate);
 
     let linux = "#![edition = \"2026\"] #![targets(\"x86_64-linux\")]";
-    assert!(resolve("app", linux, &[core()]).1.is_empty());
+    let (linux_definitions, linux_errors) = resolve("app", linux, &[core()]);
+    assert!(linux_errors.is_empty());
+    assert_eq!(linux_definitions.targets(), &[BuildTarget::X64Linux]);
 
     // A target without a backend can still be named, and a dependency has to support it too.
     let arm = "#![targets(\"aarch64-linux\")]";
-    let (arm_core, _errors) = resolve(
-        "core",
-        &format!("{arm} #[lang = \"prelude\"] pub mod prelude {{}}"),
-        &[],
-    );
-    let arm_dependency = || vec![Interface::new(&arm_core, &pool::Pool::new(1))];
-    assert!(resolve("app", arm, &arm_dependency()).1.is_empty());
+    let arm_dependency = || vec![core_with(arm)];
+    let (arm_definitions, arm_errors) = resolve("app", arm, &arm_dependency());
+    assert!(arm_errors.is_empty());
+    assert_eq!(arm_definitions.targets(), &[BuildTarget::Aarch64Linux]);
     for (text, dependencies, lacking) in [
         (arm, vec![core()], BuildTarget::Aarch64Linux),
         (linux, arm_dependency(), BuildTarget::X64Linux),
@@ -402,7 +404,7 @@ fn editions_and_targets() {
         );
     }
 
-    let (nowhere, _errors) = resolve("nowhere", "#![targets()]", &[core()]);
+    let nowhere = accepted("nowhere", "#![targets()]", &[core()]);
     let below = [core(), Interface::new(&nowhere, &pool::Pool::new(1))];
     assert!(resolve("app", "#![targets()]", &below).1.is_empty());
     for text in [linux, ""] {
@@ -412,6 +414,51 @@ fn editions_and_targets() {
             Some(Error::DependencyLacksTarget(BuildTarget::X64Linux))
         );
     }
+}
+
+#[test]
+fn target_lists_are_canonical_and_dependencies_support_every_target() {
+    let both = "#![targets(\"x86_64-linux\", \"aarch64-linux\")]";
+    let dual_core = core_with(both);
+    let expected = [BuildTarget::X64Linux, BuildTarget::Aarch64Linux];
+    for text in [
+        both,
+        "#![targets(\"aarch64-linux\", \"x86_64-linux\")]",
+        "#![targets(\"aarch64-linux\", \"x86_64-linux\", \"aarch64-linux\", \"x86_64-linux\")]",
+    ] {
+        let definitions = accepted("app", text, &[dual_core.clone()]);
+        assert_eq!(definitions.targets(), &expected);
+    }
+
+    // A multi-target dependency does not change the edition's default target.
+    let default = accepted("app", "", &[dual_core.clone()]);
+    assert_eq!(default.targets(), &[BuildTarget::X64Linux]);
+    let nowhere = accepted("app", "#![targets()]", &[dual_core.clone()]);
+    assert!(nowhere.targets().is_empty());
+
+    let x64_library = Interface::new(
+        &accepted("x64", "#![targets(\"x86_64-linux\")]", &[dual_core.clone()]),
+        &pool::Pool::new(1),
+    );
+    let arm_library = Interface::new(
+        &accepted("arm", "#![targets(\"aarch64-linux\")]", &[dual_core.clone()]),
+        &pool::Pool::new(1),
+    );
+    for dependencies in [
+        vec![dual_core.clone(), x64_library.clone()],
+        vec![x64_library, dual_core.clone()],
+    ] {
+        let (_, errors) = resolve("app", both, &dependencies);
+        assert_eq!(
+            errors.first().map(|it| it.error),
+            Some(Error::DependencyLacksTarget(BuildTarget::Aarch64Linux))
+        );
+    }
+    let (_, errors) = resolve("app", both, &[dual_core, arm_library]);
+    assert_eq!(
+        errors.first().map(|it| it.error),
+        Some(Error::DependencyLacksTarget(BuildTarget::X64Linux))
+    );
 }
 
 fn assert_invalid_intrinsic(text: &str) {

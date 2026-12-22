@@ -41,7 +41,7 @@ jobs:
     with:
       phase: '5'
       previous: '4'
-  resolve-tests:
+  target-tests:
     needs: stage5
     uses: ./.github/workflows/bootstrap-stage.yml
     with:

@@ -22,3 +22,5 @@ mod macro_modules;
 mod paths;
 #[cfg(test)]
 mod statics;
+#[cfg(test)]
+mod targets;

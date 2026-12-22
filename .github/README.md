@@ -7,8 +7,14 @@ needs to compile on a Mac. It validates target declarations, not ARM64 codegen.
 The workflow follows `rattle/bootstrap.sh`, splitting at stages 1–5 so each
 job has its own six-hour limit. Stage 1 includes building AnTT (stage 0).
 The stage-4/stage-5 byte comparison is preserved. After that, Bazel runs
-`//compiler/resolve/tests:resolve_tests_run`, including `editions_and_targets`.
-This is a focused runtime regression suite, not a full proof audit.
+`//compiler/resolve/tests:resolve_tests_run` and
+`//compiler/driver/tests:driver_tests_run`. These cover target parsing, canonical
+target lists, stable wire tags and malformed target payloads, dependency
+compatibility, interface storage/rebuilding, and the
+driver's refusal to emit x86-64 code when a crate excludes that target. The
+driver test also switches targets within one session and repeats object queries
+to exercise incremental cache invalidation. These are runtime regression suites,
+not a full proof audit or validation of an ARM64 backend.
 
 Checkpoints are tar archives to preserve links and executable permissions.
 Each is transferred only between jobs in the same run at the same commit.
