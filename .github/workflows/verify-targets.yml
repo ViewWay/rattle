@@ -1,0 +1,49 @@
+name: Verify target declarations
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/aarch64-target-validation]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: target-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stage1:
+    uses: ./.github/workflows/bootstrap-stage.yml
+    with:
+      phase: '1'
+  stage2:
+    needs: stage1
+    uses: ./.github/workflows/bootstrap-stage.yml
+    with:
+      phase: '2'
+      previous: '1'
+  stage3:
+    needs: stage2
+    uses: ./.github/workflows/bootstrap-stage.yml
+    with:
+      phase: '3'
+      previous: '2'
+  stage4:
+    needs: stage3
+    uses: ./.github/workflows/bootstrap-stage.yml
+    with:
+      phase: '4'
+      previous: '3'
+  stage5:
+    needs: stage4
+    uses: ./.github/workflows/bootstrap-stage.yml
+    with:
+      phase: '5'
+      previous: '4'
+  resolve-tests:
+    needs: stage5
+    uses: ./.github/workflows/bootstrap-stage.yml
+    with:
+      phase: tests
+      previous: '5'

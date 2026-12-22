@@ -1,0 +1,90 @@
+name: Bootstrap stage
+
+on:
+  workflow_call:
+    inputs:
+      phase:
+        type: string
+        required: true
+      previous:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    name: ${{ inputs.phase }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      CARGO_BUILD_JOBS: '2'
+      JOBS: '2'
+      PHASE: ${{ inputs.phase }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check CPU and install prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          grep -qw avx2 /proc/cpuinfo
+          free -h
+          df -h .
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential musl-tools pkg-config python3
+          toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' antt/rust-toolchain.toml)
+          test -n "$toolchain"
+          rustup toolchain install "$toolchain" --profile minimal --component clippy --component rustfmt
+          rustup target add --toolchain "$toolchain" x86_64-unknown-linux-musl
+      - name: Download preceding stage from this run only
+        if: inputs.previous != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: bootstrap-${{ inputs.previous }}-${{ github.sha }}
+          path: ${{ runner.temp }}/checkpoint
+      - name: Restore build files and Cargo registry
+        if: inputs.previous != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -xf "$RUNNER_TEMP/checkpoint/state.tar" rattle/build
+          mkdir -p "$HOME/.cargo"
+          tar -xf "$RUNNER_TEMP/checkpoint/state.tar" -C "$HOME/.cargo" registry
+          test "$(cat rattle/build/ci-workspace)" = "$GITHUB_WORKSPACE"
+          test "$(cat rattle/build/ci-commit)" = "$GITHUB_SHA"
+      - name: Run stage with upstream bootstrap functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-logs
+          bash .github/scripts/bootstrap-stage.sh "$PHASE" 2>&1 | tee "ci-logs/$PHASE.log"
+      - name: Package successful checkpoint (preserve executable bits and symlinks)
+        if: success() && inputs.phase != 'tests'
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GITHUB_WORKSPACE" > rattle/build/ci-workspace
+          printf '%s\n' "$GITHUB_SHA" > rattle/build/ci-commit
+          tar -cf "$RUNNER_TEMP/state.tar" rattle/build -C "$HOME/.cargo" registry
+      - name: Save checkpoint
+        if: success() && inputs.phase != 'tests'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bootstrap-${{ inputs.phase }}-${{ github.sha }}
+          path: ${{ runner.temp }}/state.tar
+          retention-days: 1
+          compression-level: 1
+      - name: Save logs even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: logs-${{ inputs.phase }}-${{ github.sha }}
+          path: |
+            ci-logs/
+            rattle/bazel-testlogs/compiler/resolve/tests/**/test.log
+          if-no-files-found: warn
+          retention-days: 7

@@ -163,15 +163,19 @@ impl CrateSettings {
 }
 
 /// A processor and an operating system.
+///
+/// A crate may name any of these. Only one of them has a backend so far, and the driver refuses the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BuildTarget {
     X64Linux,
+    Aarch64Linux,
 }
 
 impl BuildTarget {
     fn named(name: &str) -> Option<BuildTarget> {
         match name {
             "x86_64-linux" => Some(BuildTarget::X64Linux),
+            "aarch64-linux" => Some(BuildTarget::Aarch64Linux),
             _ => None,
         }
     }
@@ -179,6 +183,7 @@ impl BuildTarget {
     pub fn name(self) -> &'static str {
         match self {
             BuildTarget::X64Linux => "x86_64-linux",
+            BuildTarget::Aarch64Linux => "aarch64-linux",
         }
     }
 }
@@ -420,6 +425,7 @@ impl Encode for BuildTarget {
     fn encode(&self, out: &mut Encoder) {
         match self {
             BuildTarget::X64Linux => 0u8.encode(out),
+            BuildTarget::Aarch64Linux => 1u8.encode(out),
         }
     }
 
@@ -427,6 +433,7 @@ impl Encode for BuildTarget {
     fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         match u8::decode(input)? {
             0 => Ok(BuildTarget::X64Linux),
+            1 => Ok(BuildTarget::Aarch64Linux),
             _ => Err(input.error(DecodeErrorKind::InvalidValue)),
         }
     }

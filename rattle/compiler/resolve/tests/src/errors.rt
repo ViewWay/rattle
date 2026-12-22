@@ -382,6 +382,26 @@ fn editions_and_targets() {
     let linux = "#![edition = \"2026\"] #![targets(\"x86_64-linux\")]";
     assert!(resolve("app", linux, &[core()]).1.is_empty());
 
+    // A target without a backend can still be named, and a dependency has to support it too.
+    let arm = "#![targets(\"aarch64-linux\")]";
+    let (arm_core, _errors) = resolve(
+        "core",
+        &format!("{arm} #[lang = \"prelude\"] pub mod prelude {{}}"),
+        &[],
+    );
+    let arm_dependency = || vec![Interface::new(&arm_core, &pool::Pool::new(1))];
+    assert!(resolve("app", arm, &arm_dependency()).1.is_empty());
+    for (text, dependencies, lacking) in [
+        (arm, vec![core()], BuildTarget::Aarch64Linux),
+        (linux, arm_dependency(), BuildTarget::X64Linux),
+    ] {
+        let (_definitions, errors) = resolve("app", text, &dependencies);
+        assert_eq!(
+            (text, errors.first().map(|it| it.error)),
+            (text, Some(Error::DependencyLacksTarget(lacking)))
+        );
+    }
+
     let (nowhere, _errors) = resolve("nowhere", "#![targets()]", &[core()]);
     let below = [core(), Interface::new(&nowhere, &pool::Pool::new(1))];
     assert!(resolve("app", "#![targets()]", &below).1.is_empty());
