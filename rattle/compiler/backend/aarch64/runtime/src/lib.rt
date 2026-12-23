@@ -1,0 +1,185 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! The smallest Linux runtime for AArch64, as bytes: a program's entry point
+//! that writes a message and exits, the two system calls it needs as leaf
+//! functions, and a six-argument `syscall` wrapper in the style of musl.
+//!
+//! Everything is assembled with `assembler` from `inst` encoders and `sys`
+//! numbers, so a test's expected bytes are also a listing of the program.
+//! Nothing here is linked into an executable yet; that is `link`'s work.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+use assembler::{Assembler, AssembleError, RelativeOp};
+use inst::{add_imm_x, blr_x, ldr_x_uimm, movn_x, mov_x, movz_x, ret_x};
+use std::vec::Vec;
+use sys::{svc0, SYS_EXIT_GROUP, SYS_WRITE};
+
+/// macOS keeps the BSD numbers on AArch64: `write` is 4 and `exit` is 1 in
+/// xnu's `bsd/kern/syscalls.master`.
+pub const DARWIN_SYS_WRITE: u16 = 4;
+
+pub const DARWIN_SYS_EXIT: u16 = 1;
+
+/// On macOS the system call number travels in X16 and the trap is `SVC #0x80`
+/// (xnu `libsyscall/custom/SYS.h`, with `SWI_SYSCALL` 0x80 from
+/// `osfmk/mach/arm/vm_param.h`); a set carry flag reports an error.
+pub const DARWIN_NUMBER_REGISTER: u8 = 16;
+
+/// `SVC #0x80`, the macOS system call trap.
+pub fn svc_0x80() -> [u8; 4] {
+    0xD400_1001u32.to_le_bytes()
+}
+
+/// macOS `write(fd, buf, len)`: the arguments are already in X0-X2.
+pub fn darwin_write_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(DARWIN_NUMBER_REGISTER, 0, DARWIN_SYS_WRITE).unwrap());
+    a.emit(svc_0x80());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// macOS `exit(status)`: the status is already in X0. It does not return.
+pub fn darwin_exit_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(DARWIN_NUMBER_REGISTER, 0, DARWIN_SYS_EXIT).unwrap());
+    a.emit(svc_0x80());
+    a.finish()
+}
+
+/// A macOS entry point: write `MESSAGE` to the standard output, then exit
+/// with status 0, through `SVC #0x80` with the number in X16.
+pub fn hello_macos() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    let message = a.new_label();
+    a.emit(movz_x(0, 0, 1).unwrap());
+    a.jump(RelativeOp::Adr(1), message.label());
+    a.emit(movz_x(2, 0, MESSAGE.len() as u16).unwrap());
+    a.emit(movz_x(DARWIN_NUMBER_REGISTER, 0, DARWIN_SYS_WRITE).unwrap());
+    a.emit(svc_0x80());
+    a.emit(movz_x(0, 0, 0).unwrap());
+    a.emit(movz_x(DARWIN_NUMBER_REGISTER, 0, DARWIN_SYS_EXIT).unwrap());
+    a.emit(svc_0x80());
+    a.bind(message);
+    for word in MESSAGE.chunks(4) {
+        a.emit([word[0], word[1], word[2], word[3]]);
+    }
+    a.finish()
+}
+
+/// The message the entry point writes, 20 bytes so that it fills five words.
+pub const MESSAGE: [u8; 20] = [
+    0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x66, 0x72, 0x6F, 0x6D, 0x20, 0x61, 0x61, 0x72, 0x63,
+    0x68, 0x36, 0x34, 0x21, 0x0A,
+];
+
+/// `write(fd, buf, len)`: the arguments are already in X0-X2.
+pub fn write_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_WRITE).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// `exit_group(status)`: the status is already in X0. It does not return.
+pub fn exit_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_EXIT_GROUP).unwrap());
+    a.emit(svc0());
+    a.finish()
+}
+
+/// `syscall(number, a0, a1, a2, a3, a4, a5)`: the number is in X0 and the six
+/// arguments in X1-X6, so each register moves down one place before the call.
+pub fn syscall6() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(mov_x(8, 0).unwrap());
+    a.emit(mov_x(0, 1).unwrap());
+    a.emit(mov_x(1, 2).unwrap());
+    a.emit(mov_x(2, 3).unwrap());
+    a.emit(mov_x(3, 4).unwrap());
+    a.emit(mov_x(4, 5).unwrap());
+    a.emit(mov_x(5, 6).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux entry point: write `MESSAGE` to the standard output, then exit
+/// with status 0. The message follows the code, addressed relative to the PC.
+pub fn hello_start() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    let message = a.new_label();
+    a.emit(movz_x(0, 0, 1).unwrap());
+    a.jump(RelativeOp::Adr(1), message.label());
+    a.emit(movz_x(2, 0, MESSAGE.len() as u16).unwrap());
+    a.emit(movz_x(8, 0, SYS_WRITE).unwrap());
+    a.emit(svc0());
+    a.emit(movz_x(0, 0, 0).unwrap());
+    a.emit(movz_x(8, 0, SYS_EXIT_GROUP).unwrap());
+    a.emit(svc0());
+    a.bind(message);
+    for word in MESSAGE.chunks(4) {
+        a.emit([word[0], word[1], word[2], word[3]]);
+    }
+    a.finish()
+}
+
+/// `STD_OUTPUT_HANDLE`: the `GetStdHandle` argument for the standard output,
+/// `(DWORD) -11`, which is why the constant is `MOVN X0, #10`.
+pub const WINDOWS_STD_OUTPUT_HANDLE: u16 = 10;
+
+/// The imports the Windows entry point needs, in the order of the IAT slots.
+pub const WINDOWS_DLL: &[u8] = b"KERNEL32.dll";
+
+pub const WINDOWS_IMPORTS: [&[u8]; 3] = [b"GetStdHandle", b"WriteFile", b"ExitProcess"];
+
+/// The byte offset of the import address table in the block of
+/// [`hello_windows_block`]: three 8-byte slots the PE writer fills.
+pub const WINDOWS_IAT_OFFSET: usize = 92;
+
+/// A Windows entry point as one block: the code, then the message, then the
+/// three IAT slots as zeros. Each call takes its address from the IAT with
+/// `ADR` and `LDR`, then `BLR`; the handle stays in X19, which Windows keeps
+/// across calls. The stack holds the `written` count of `WriteFile`.
+pub fn hello_windows_block() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    let message = a.new_label();
+    let table = a.new_label();
+    let iat = table.label();
+    a.emit((0xD100_83FFu32).to_le_bytes()); // SUB SP, SP, #32
+    a.emit(movn_x(0, 0, WINDOWS_STD_OUTPUT_HANDLE).unwrap()); // X0 = -11
+    a.jump(RelativeOp::Adr(9), iat);
+    a.emit(ldr_x_uimm(9, 9, 0).unwrap());
+    a.emit(blr_x(9).unwrap());
+    a.emit(mov_x(19, 0).unwrap());
+    a.jump(RelativeOp::Adr(1), message.label());
+    a.emit(mov_x(0, 19).unwrap());
+    a.emit(movz_x(2, 0, MESSAGE.len() as u16).unwrap());
+    // MOV X3, SP is ADD X3, SP, #0: register 31 is SP only in the immediate form.
+    a.emit(add_imm_x(3, 31, 0).unwrap());
+    a.emit(movz_x(4, 0, 0).unwrap());
+    a.jump(RelativeOp::Adr(9), iat);
+    a.emit(ldr_x_uimm(9, 9, 8).unwrap());
+    a.emit(blr_x(9).unwrap());
+    a.emit(movz_x(0, 0, 0).unwrap());
+    a.jump(RelativeOp::Adr(9), iat);
+    a.emit(ldr_x_uimm(9, 9, 16).unwrap());
+    a.emit(blr_x(9).unwrap());
+    a.bind(message);
+    for word in MESSAGE.chunks(4) {
+        a.emit([word[0], word[1], word[2], word[3]]);
+    }
+    a.bind(table);
+    for _ in 0..6 {
+        a.emit([0, 0, 0, 0]);
+    }
+    a.finish()
+}

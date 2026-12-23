@@ -1,0 +1,162 @@
+# Backend gap: x86-64 versus AArch64 (and the other targets)
+
+Written 2026-12-22 from a read-only inventory. Nothing here was built or run.
+Every role in the "x86-64 has" column is quoted or paraphrased from the first
+`//!` line of the crate's `src/lib.rt`; paths are under
+`rattle/compiler/backend/` unless they start with `compiler/`.
+
+Scope, per the request: every target is in scope in principle, Apple
+(iOS, macOS), Linux and Windows, on x86-64 and AArch64. Today only
+`x86_64-linux` has a backend, and this document measures everything else
+against it.
+
+## 1. What exists today
+
+| Layer | x86-64 has | AArch64 has | Other targets |
+|---|---|---|---|
+| Instructions as data | `x86/inst` (`x64`): the instructions the compiler may emit, as data, with `specs/` | nothing | nothing |
+| Encoding | `x86/encode` (`x64_encode`, `parts`): one instruction to its bytes, in two steps | `aarch64/inst`: 122 encoder functions (arithmetic including extended registers, the LSE atomics, system registers, logical with bitmask immediates, shifts, multiply and divide including long forms, compare and conditional compare, conditional select, constants, PC-relative addresses, every branch form, all the load and store addressing modes, acquire and release, barriers, `BRK`, `SVC`); still no instruction *data model* like `x86/inst` | nothing |
+| Assembler | `x86/assembler`: instructions and labels to code, with a theory | `aarch64/assembler`: labels and fixups over `inst` (branches, `ADR`/`ADRP`, literals); no theory, no symbol relocations | nothing |
+| Machine model | `x86/machine`: the instructions of every processor, as data | nothing | nothing |
+| Support, laws | `x86/support`, `x86/theory/laws`, `x86/theory/performs` | nothing | nothing |
+| Baseline code generation | `codegen/baseline` (`x64_backend`): MIR to machine code in one pass, no register allocation; `x64_refinement` proves it | `aarch64/baseline`: one pass, no register allocation, on an input that mirrors the MIR subset it covers (integer scalars, division and remainder, narrowing casts, conditionals and switches, calls between a program's functions, addresses, stores and loads); the real MIR is a proved structure that the Rust dialect cannot read yet | nothing |
+| Optimizing code generation | `codegen/optimizing/x86`: `select` (instruction selection), `low`, `target`, `layout` (frame and block jumps), `convention` (System V callee-saved), `asm`, `assemble`, `double` and `halves` (256-bit fusion), each with a theory | nothing | nothing |
+| ABI | `abi/layout` (MIR types, witnesses, layouts), `abi/tables` (run-time tables and recipes), `abi/ffi/{adapters,foreign,hosted}` (C calling, foreign code, libc-started programs) | `aarch64/abi`: integer arguments X0-X7, result X0, 16-byte stack alignment, stack slots of later arguments | nothing |
+| Runtime | `runtime`: start and routines for x86-64 Linux with no libc, with a theory | `aarch64/sys` (numbers, convention) and `aarch64/runtime` (a `write` leaf, an `exit_group` leaf, a `syscall` wrapper and an entry point, as bytes); no pages, threads, futex, image or theory | nothing |
+| Object, link, build | `object`, `link` (static position-independent ELF executable), `build` (MIR to executable) | `aarch64/link`: a static ELF64 executable around one block of code (no sections, no relocations, no data segment); no object files, no `build` | nothing |
+| Target names | `compiler/resolve/src/collect/options.rt`: `BuildTarget` with `X64Linux` and `Aarch64Linux` only | `Aarch64Linux` parses, nothing consumes it downstream | macOS and Windows are refused: `compiler/resolve/tests/src/errors.rt:466`, `Error::UnknownTarget` |
+
+The driver fixes the choice: `compiler/driver/src/outputs.rt:43-44` says
+"The only one that has a backend." above `const TARGET: BuildTarget =
+BuildTarget::X64Linux;`. 262 files under `rattle/` carry
+`#![targets("x86_64-linux")]` and no other target string appears.
+
+By size: `x86/` alone is 226 files, about 29,000 lines. The AArch64 crates
+started at 8 files and about 870 lines; by 2026-12-23 they are eight crates:
+`inst`, `assembler`, `abi`, `scalar`, `sys`, `runtime`, `link` and `baseline`.
+
+## 2. Instruction coverage
+
+What a backend for AArch64 needs, by the semantic classes the x86-64
+instruction model covers, and what `aarch64/inst` has today:
+
+| Class | AArch64 instructions needed | Status |
+|---|---|---|
+| Address materialisation | `ADR`, `ADRP` (PC-relative pages), `ADD` with `low12` | present |
+| Constants | `MOVZ`, `MOVN`, `MOVK`, `MOV` (register, `ORR` with `XZR`) | present |
+| Add and subtract | shifted register, extended register (`UXTW`, `SXTW`), immediate with and without `LSL #12`, flag-setting forms | present |
+| Logical | `AND`, `ORR`, `EOR`, `ANDS` and the inverted forms, with shifted register and immediate (bitmask) forms | present |
+| Shifts and rotates | `LSL`, `LSR`, `ASR`, `ROR` as shifted-register forms | present, immediate and variable |
+| Multiply and divide | `MADD`, `MSUB`, `MUL`, `SMULL`, `UMULL`, `SMADDL`, `UMADDL`, `SMSUBL`, `UMSUBL`, `SMULH`, `UMULH`, `SDIV`, `UDIV` | present |
+| Compare and test | `CMP`, `CMN`, `TST` (`SUBS`, `ADDS`, `ANDS` with `XZR`) | present |
+| Conditional | `CSEL`, `CSINC`, `CSINV`, `CSNEG`, `CCMP`, `FCSEL` (the last needs FP) | all but `FCSEL`: present |
+| Branches | `B`, `BL`, `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ`, `BR`, `BLR`, `RET` | present |
+| Loads and stores | unsigned offset (all widths), register offset, unscaled, pre- and post-index, `LDP`/`STP`, `LDRSW`, sign- and zero-extending loads, PC-relative literals, `PRFM` | all present but the 32-bit pre- and post-index forms and the exclusive pair |
+| Atomics and ordering | `LDAR`, `STLR`, `CAS`, `SWP`, `LDADD`, `DMB`, `DSB`, `ISB` (the runtime's futex, locks and atomics need them) | present (the LSE forms; the `LDXR`/`STXR` pair forms are missing) |
+| System | `SVC`, `BRK`, `NOP`, `MSR`/`MRS` (for a thread pointer) | present |
+| Floating point and SIMD | the whole `F`/`V` register file, moves, converts, arithmetic, lanes | missing; x86-64 covers it in `x86/inst`, `x86/encode` and the `double` pass |
+
+For the other targets the instruction layer repeats with a different ISA
+only where the architecture differs: macOS and Windows on x86-64 share
+`x86/inst`; macOS, Linux and Windows on AArch64 share the AArch64 encodings.
+
+## 3. Calling conventions
+
+| Target | Integer arguments | Callee-saved | Variadic | Status |
+|---|---|---|---|---|
+| Linux x86-64 | System V, `rdi rsi rdx rcx r8 r9` | `x86/codegen/optimizing/x86/convention` | in `abi/ffi` | done |
+| Linux or macOS AArch64 | AAPCS64, X0-X7, FP in V0-V7 | x19-x29, `d8`-`d15` (SP 16-byte aligned) | Linux: as named arguments; macOS: all on the stack | `aarch64/abi`: integer map, callee-saved, composites by size and the per-OS rules (`PLATFORMS.md`); no FP placement, HFA/HVA classification or member layout |
+| Windows AArch64 | X0-X7 for non-variadic; V0-V7 | x19-x28, x29 | in X0-X7 then the stack, no V registers, no shadow space | as Linux, by the same rules, in `aarch64/abi`; refused at the front end |
+| Windows x86-64 | Microsoft x64: `rcx rdx r8 r9`, 32 bytes of shadow space | different set | different | nothing; the target is refused at the front end |
+| Windows AArch64 | X0-X7, 16 bytes of shadow space | different set | different | nothing; refused at the front end |
+
+## 4. Runtime and syscalls
+
+| Target | Mechanism | Status |
+|---|---|---|
+| Linux x86-64 | `syscall`, the numbers in `runtime/src/linux.rt`, no libc | done, with a theory |
+| Linux AArch64 | `SVC #0`, number in X8, arguments X0-X5, result X0 | numbers, convention, the two leaves, a `syscall` wrapper and an entry point in `sys` and `runtime`; no page, thread or futex routines, no image, no link |
+| macOS (both architectures) | a different convention (number in X16 on AArch64, `SYSCALL`/`libc` on x86-64) and a different number table; executables are Mach-O and link against libSystem | nothing |
+| Windows (both architectures) | no syscalls; imports from DLLs, PE images | AArch64: `runtime::hello_windows_block` and `link::pe_executable` (one section, an import directory, an IAT the code reads with `ADR` and `LDR`); x86-64: nothing |
+
+## 5. Objects, linking and the build
+
+`link` writes one format: a static, position-independent ELF executable,
+for Linux. `aarch64/link` writes the simplest static ELF64 executable for
+AArch64: headers and one segment, which is enough for `runtime::hello_start`
+and nothing larger. macOS needs Mach-O: `aarch64/link::macho_executable` writes the dyld-less form, a
+`__TEXT` segment and a `LC_UNIXTHREAD`, which the kernel starts by itself. Windows
+needs PE with import address tables, which a freestanding entry point cannot avoid:
+`aarch64/link::pe_executable` writes one for an entry block that calls `KERNEL32.dll`. `object` and `build` carry the Linux
+assumptions through `compiler/backend/build/*` (113 files) and
+`compiler/backend/link/*` (47 files).
+
+## 6. Front end
+
+`BuildTarget` has two variants and `#![targets(..)]` accepts several names,
+refuses a dependency that lacks a crate's target (`DependencyLacksTarget`),
+and encodes the value for AnTT (`compiler/resolve/specs/Formats/CollectOptionsBuildTarget.antt`).
+Adding the macOS and Windows variants means, in order: the enum, `named`,
+`name`, `encode` and `decode` in `options.rt` (the byte after `1` is free); the
+format `CollectOptionsBuildTarget.antt`, whose `one_of` lists the variants;
+`specs/Allows.antt`, `specs/Formats.antt` and `specs/InterfaceContents.antt`,
+which name the type; the proof `proofs/Answers/Collect/Options.antt`; and the
+tests at `errors.rt:377-466`, which today assert the refusal. The design already
+expects this: `BuildTarget`'s own comment says "A crate may name any of these.
+Only one of them has a backend so far, and the driver refuses the others", and
+`driver/src/outputs.rt:412` returns `UnsupportedTarget` unless the crate names
+`X64Linux`. So the variants can be accepted without being built. Each of these
+files is in the proved dialect, so the change has to be checked by the
+bootstrap's `compile_with_prover` stage, which is why it is left out of the
+unproved slice here.
+
+## 7. How to measure the gap
+
+- Instruction layer: `python3 rattle/compiler/backend/aarch64/tools/llvm_mc_check.py`
+  compares every vector in `aarch64/inst/src/tests.rt` with an independent
+  model and with `llvm-mc`; the QEMU and binutils tables were used for the
+  field layouts.
+- Crate layer: the CI `tests` phase runs `inst_run`, `abi_run`, `scalar_run`
+  and `sys_run` once they are committed.
+- Code generation: the baseline and optimizing generators have test
+  programs under `codegen/baseline/tests/programs` and
+  `build/tests/executables/corpus`; an AArch64 generator is measured by
+  how many of those it compiles and runs against the interpreter.
+- Behavioural equality with x86-64 is not a goal per target: each target has
+  its own ABI and object format. What must stay equal is the MIR the
+  generators receive and the theorems they are held to.
+
+## 8. The order of work, and where each step stands
+
+The three questions that opened this work are settled: the platform order is
+Linux, then macOS, then Windows; the x86-64 side stays untouched, which
+`git diff --stat -- rattle/compiler/backend/{x86,codegen,abi,runtime,link,build} rattle/compiler/{driver,resolve}`
+being empty confirms; and the local no-build rule stands, so the project's own
+tests run only in CI. Nothing below is committed yet.
+
+| Step | Status | What exists | What is not done |
+|---|---|---|---|
+| 1. Instruction coverage | done for this slice | `inst`: 122 encoders, 176 vectors, every class of section 2 except the ones named | `LDXR`/`STXR` pairs, 32-bit pre- and post-index, the floating-point and SIMD file, an instruction *data model* like `x86/inst` |
+| 2. Assembler | done for this slice | `assembler`: labels, references, distances, `TooLarge` and `Unbound` | symbols and relocations between objects, a theory |
+| 3. ABI | rules only | `abi`: the register map, callee-saved, composites by size, and the rules that differ per OS (`PLATFORMS.md`) | argument classification by type (HFAs, HVAs, vectors, 128-bit), FP placement, member layout: each needs the x86-64 `abi/layout` ported |
+| 4. Runtime | entry points only | `sys`, `runtime`: `write`/`exit` leaves and a `syscall` wrapper for Linux; the same for macOS through `SVC #0x80`; a Windows block that calls `KERNEL32.dll` | pages (`mmap`/`brk`), threads, `futex`, signals, the image's tables, anything the x86-64 `runtime` does beyond starting |
+| 5. Objects and linking | executables only | `link`: a static ELF64, a Mach-O 64, a PE32+ with one import directory; each wraps a `baseline` program so it exits with its result | object files, relocations, sections, data segments, multiple imports, the `build` pipeline, everything `object`, `link` and `build` do |
+| 6. Baseline code generation | a subset of MIR | `baseline`: integer scalars, signed and unsigned division and remainder, narrowing casts, checked `Add`/`Sub`/`Mul` that trap on overflow, conditionals and switches, calls between a program's functions, addresses, pointer offsets, sized stores and loads; one pass, no register allocation | saturating arithmetic and the rest of `Mode`, checked division's one overflow (`MIN / -1`), aggregates, floats, the real MIR (a proved structure the Rust dialect cannot read), and `x64_refinement`'s proof |
+| 6b. Optimizing code generation | not started | nothing | `codegen/optimizing/x86`'s 91 files: selection, lowering, layout, convention, 256-bit fusion, each with a theory |
+| 7. Front end | assessed, not changed | `GAPS.md` section 6 lists the seven files a variant touches | the macOS and Windows variants of `BuildTarget`; they are in the proved dialect, so they wait for a `compile_with_prover` run and a budget for proofs |
+
+## 9. What has verified what
+
+| Check | Ran on | Result |
+|---|---|---|
+| `bazel test //compiler/backend/aarch64/inst:inst_run` | CI run 50995102572, the committed `ffe003ae` | passed: the committed `inst` with `add_x`, `ret_x` and four tests |
+| Every vector against an independent Python model; the bitmask encoder against ARM's `DecodeBitMasks` | `tools/llvm_mc_check.py --model-only`, locally | 176 vectors, 0 mismatches |
+| Every 32-bit constant in the 110 encoders of `inst/src/lib.rt` against the model's constants, following the model's helpers; and every opcode-like constant of the other seven crates against the model's | `tools/llvm_mc_check.py --static`, locally | 0 mismatches, after it found three masks of 23 bits where the `imm19` fields have 19: `b_cond`, `cbz_x`/`cbnz_x` and `ldr_x_literal` would have corrupted the opcode on a negative offset |
+| The generated files against LLVM's readers: `llvm-readelf`, `otool`, `llvm-readobj --coff-imports`, `llvm-objdump`, `llvm-mc -disassemble` | locally, by the agent | the ELF, Mach-O and PE files parse as intended; the entry points disassemble to the instructions designed |
+| Every listing assembled by `llvm-mc`, three triples; the label-bearing programs and the generated functions | `tools/llvm_mc_check.py --llvm-mc ...` | **not run yet**: reserved for the owner, who has the LLVM installation |
+| The executables run: the hello programs and the one that exits with 42 | Linux on AArch64, `qemu-aarch64`, Apple silicon, Windows on ARM64 | **not run yet**: the owner's machines |
+| The eight `*_run` targets of the working tree | CI | **not run yet**: they wait for the push |
+
+The 87 tests of the eight crates have therefore never been run as Rattle
+code; their expected bytes come from the Python models, which were themselves
+checked against LLVM's decoders where one exists.

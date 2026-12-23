@@ -1,0 +1,110 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! AAPCS64 general-purpose register allocation for the scalar first slice.
+
+use super::{
+    aligned_stack_size, integer_argument_register, integer_result_register,
+    stack_integer_argument_offset, callee_saved, composite_by_reference,
+    passed_composite_size, red_zone_bytes, reserves_platform_register, stack_argument_alignment,
+    aligns_register_pairs, caller_extends_narrow_arguments, variadic_arguments, Platform, Variadic,
+    FIRST_CALLEE_SAVED, FRAME_POINTER_REGISTER, INDIRECT_RESULT_REGISTER, LAST_CALLEE_SAVED,
+    LINK_REGISTER, PLATFORM_REGISTER, COMPOSITE_IN_REGISTERS_MAX,
+};
+
+#[test]
+fn assigns_eight_integer_arguments_to_x0_through_x7() {
+    for index in 0..8 {
+        assert_eq!(integer_argument_register(index), Some(index));
+    }
+}
+
+#[test]
+fn rejects_integer_arguments_after_x7() {
+    assert_eq!(integer_argument_register(8), None);
+    assert_eq!(integer_argument_register(u8::MAX), None);
+}
+
+#[test]
+fn assigns_the_first_integer_result_to_x0_only() {
+    assert_eq!(integer_result_register(0), Some(0));
+    assert_eq!(integer_result_register(1), None);
+    assert_eq!(integer_result_register(u8::MAX), None);
+}
+
+#[test]
+fn rounds_stack_space_up_to_sixteen_bytes() {
+    assert_eq!(aligned_stack_size(0), Some(0));
+    assert_eq!(aligned_stack_size(1), Some(16));
+    assert_eq!(aligned_stack_size(15), Some(16));
+    assert_eq!(aligned_stack_size(16), Some(16));
+    assert_eq!(aligned_stack_size(17), Some(32));
+    assert_eq!(aligned_stack_size(4_294_967_280), Some(4_294_967_280));
+    assert_eq!(aligned_stack_size(4_294_967_281), None);
+    assert_eq!(aligned_stack_size(u32::MAX), None);
+}
+
+#[test]
+fn assigns_later_integer_arguments_to_eight_byte_stack_slots() {
+    assert_eq!(stack_integer_argument_offset(7), None);
+    assert_eq!(stack_integer_argument_offset(8), Some(0));
+    assert_eq!(stack_integer_argument_offset(9), Some(8));
+    assert_eq!(stack_integer_argument_offset(10), Some(16));
+    assert_eq!(stack_integer_argument_offset(536_870_919), Some(4_294_967_288));
+    assert_eq!(stack_integer_argument_offset(536_870_920), None);
+    assert_eq!(stack_integer_argument_offset(u32::MAX), None);
+}
+
+#[test]
+fn keeps_x19_through_x29_across_a_call() {
+    assert_eq!(FIRST_CALLEE_SAVED, 19);
+    assert_eq!(LAST_CALLEE_SAVED, 28);
+    assert_eq!(FRAME_POINTER_REGISTER, 29);
+    assert_eq!(LINK_REGISTER, 30);
+    assert_eq!(PLATFORM_REGISTER, 18);
+    assert_eq!(INDIRECT_RESULT_REGISTER, 8);
+    for register in 19..=29 {
+        assert!(callee_saved(register));
+    }
+    assert!(!callee_saved(18));
+    assert!(!callee_saved(30));
+    assert!(!callee_saved(0));
+    assert!(!callee_saved(31));
+}
+
+#[test]
+fn passes_large_composites_by_reference_and_rounds_small_ones() {
+    assert_eq!(COMPOSITE_IN_REGISTERS_MAX, 16);
+    assert!(!composite_by_reference(0));
+    assert!(!composite_by_reference(16));
+    assert!(composite_by_reference(17));
+    assert_eq!(passed_composite_size(16, Platform::Linux), 16);
+    assert_eq!(passed_composite_size(17, Platform::Linux), 24);
+    assert_eq!(passed_composite_size(17, Platform::Windows), 24);
+    assert_eq!(passed_composite_size(17, Platform::Macos), 17);
+    assert_eq!(stack_argument_alignment(1), 8);
+    assert_eq!(stack_argument_alignment(8), 8);
+    assert_eq!(stack_argument_alignment(16), 16);
+}
+
+#[test]
+fn differs_between_linux_macos_and_windows() {
+    assert_eq!(variadic_arguments(Platform::Linux), Variadic::RegistersThenStack);
+    assert_eq!(
+        variadic_arguments(Platform::Windows),
+        Variadic::IntegerRegistersThenStack
+    );
+    assert_eq!(variadic_arguments(Platform::Macos), Variadic::StackOnly);
+    assert!(aligns_register_pairs(Platform::Linux));
+    assert!(aligns_register_pairs(Platform::Windows));
+    assert!(!aligns_register_pairs(Platform::Macos));
+    assert!(!caller_extends_narrow_arguments(Platform::Linux));
+    assert!(!caller_extends_narrow_arguments(Platform::Windows));
+    assert!(caller_extends_narrow_arguments(Platform::Macos));
+    assert!(!reserves_platform_register(Platform::Linux));
+    assert!(reserves_platform_register(Platform::Windows));
+    assert!(reserves_platform_register(Platform::Macos));
+    assert_eq!(red_zone_bytes(Platform::Linux), 0);
+    assert_eq!(red_zone_bytes(Platform::Macos), 128);
+    assert_eq!(red_zone_bytes(Platform::Windows), 16);
+}

@@ -1,9 +1,26 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Bit-exact vectors for the isolated ADD and RET encodings.
+//! Bit-exact vectors for isolated AArch64 instruction encodings.
 
-use super::{add_x, ret_x};
+use super::{
+    adr_x, adrp_x, and_x_imm, ands_x_imm, bic_x, bics_x, ccmp_x, ccmp_x_imm, cmp_x_ext, eon_x,
+    eor_x_imm, ldur_x, ldr_x_literal, orn_x, orr_x_imm, smaddl_x, smsubl_x, smull_x, smulh_x,
+    stur_x, sxtw_x, umaddl_x, umsubl_x, umull_x, umulh_x, uxtw_x, bitmask_fields, EXT_SXTW,
+    EXT_UXTB, EXT_UXTW,
+    and_x, ands_x, asr_x, asrv_x, b_cond, b_x, bl_x, blr_x, br_x, brk0, cbnz_x, cbz_x, cmn_x,
+    cmp_x, csel_x, csinc_x, csneg_x, csinv_x, dmb_sy, dsb_sy, eor_x, extr_x, isb_sy, ldar_x,
+    ldp_x, ldp_x_post, ldp_x_pre, ldr_b_reg, ldr_b_uimm, ldr_h_reg, ldr_h_uimm, ldr_w_reg,
+    ldr_w_uimm, ldr_x_post, ldr_x_pre, ldr_x_reg, ldr_x_uimm, ldrsb_x, ldrsh_x, ldrsw_reg,
+    ldrsw_x, lsl_x, lslv_x, lsr_x, lsrv_x, madd_x, mov_x, movk_x, movn_x, movz_x, msub_x,
+    mul_x, nop, orr_x, ret_x, rorv_x, sdiv_x, stlr_x, stp_x, stp_x_post, stp_x_pre,
+    str_b_uimm, str_h_uimm, str_w_reg, str_w_uimm, str_x_post, str_x_pre, str_x_reg, str_x_uimm,
+    sub_x, subs_x, tbz_x, tbnz_x, udiv_x, COND_VC, COND_VS,
+    add_imm_x, add_imm_x_shift12, add_x, adds_x, sub_imm_x, sub_imm_x_shift12,
+    add_x_ext, adds_x_ext, sub_x_ext, subs_x_ext,
+    ldadd_x, ldclr_x, ldeor_x, ldset_x, swp_x, cas_x, prfm_uimm, mrs_x, msr_x, mrs_tpidr_el0,
+    msr_tpidr_el0,
+};
 
 #[test]
 fn encodes_add_x0_x0_x1_little_endian() {
@@ -16,10 +33,24 @@ fn encodes_add_xzr_xzr_xzr() {
 }
 
 #[test]
+fn encodes_sub_x0_x0_x1_little_endian() {
+    assert_eq!(sub_x(0, 0, 1), Some([0x00, 0x00, 0x01, 0xCB]));
+    assert_eq!(sub_x(3, 4, 5), Some([0x83, 0x00, 0x05, 0xCB]));
+}
+
+#[test]
+fn encodes_sub_xzr_xzr_xzr() {
+    assert_eq!(sub_x(31, 31, 31), Some([0xFF, 0x03, 0x1F, 0xCB]));
+}
+
+#[test]
 fn rejects_register_numbers_outside_the_instruction_fields() {
     assert_eq!(add_x(32, 0, 1), None);
     assert_eq!(add_x(0, 32, 1), None);
     assert_eq!(add_x(0, 0, 32), None);
+    assert_eq!(sub_x(32, 0, 1), None);
+    assert_eq!(sub_x(0, 32, 1), None);
+    assert_eq!(sub_x(0, 0, 32), None);
     assert_eq!(ret_x(32), None);
 }
 
@@ -27,4 +58,383 @@ fn rejects_register_numbers_outside_the_instruction_fields() {
 fn encodes_ret_x30_and_ret_x0_little_endian() {
     assert_eq!(ret_x(30), Some([0xC0, 0x03, 0x5F, 0xD6]));
     assert_eq!(ret_x(0), Some([0x00, 0x00, 0x5F, 0xD6]));
+}
+
+#[test]
+fn encodes_aligned_stack_pointer_adjustments() {
+    assert_eq!(sub_imm_x(31, 31, 16), Some([0xFF, 0x43, 0x00, 0xD1]));
+    assert_eq!(add_imm_x(31, 31, 16), Some([0xFF, 0x43, 0x00, 0x91]));
+}
+
+#[test]
+fn encodes_stack_pointer_as_only_the_source_or_destination() {
+    assert_eq!(add_imm_x(0, 31, 16), Some([0xE0, 0x43, 0x00, 0x91]));
+    assert_eq!(add_imm_x(31, 0, 16), Some([0x1F, 0x40, 0x00, 0x91]));
+    assert_eq!(sub_imm_x(0, 31, 16), Some([0xE0, 0x43, 0x00, 0xD1]));
+    assert_eq!(sub_imm_x(31, 0, 16), Some([0x1F, 0x40, 0x00, 0xD1]));
+}
+
+#[test]
+fn accepts_the_largest_unshifted_immediate() {
+    assert_eq!(add_imm_x(0, 1, 4095), Some([0x20, 0xFC, 0x3F, 0x91]));
+    assert_eq!(sub_imm_x(0, 1, 4095), Some([0x20, 0xFC, 0x3F, 0xD1]));
+}
+
+#[test]
+fn encodes_shifted_stack_pointer_adjustments() {
+    assert_eq!(add_imm_x_shift12(31, 31, 1), Some([0xFF, 0x07, 0x40, 0x91]));
+    assert_eq!(sub_imm_x_shift12(31, 31, 1), Some([0xFF, 0x07, 0x40, 0xD1]));
+    assert_eq!(add_imm_x_shift12(0, 1, 4095), Some([0x20, 0xFC, 0x7F, 0x91]));
+    assert_eq!(sub_imm_x_shift12(0, 1, 4095), Some([0x20, 0xFC, 0x7F, 0xD1]));
+}
+
+#[test]
+fn rejects_invalid_immediate_and_register_fields() {
+    assert_eq!(add_imm_x(0, 1, 4096), None);
+    assert_eq!(sub_imm_x(0, 1, 4096), None);
+    assert_eq!(add_imm_x_shift12(0, 1, 4096), None);
+    assert_eq!(sub_imm_x_shift12(0, 1, 4096), None);
+    assert_eq!(sub_imm_x(32, 31, 16), None);
+    assert_eq!(add_imm_x(32, 31, 16), None);
+    assert_eq!(add_imm_x(31, 32, 16), None);
+    assert_eq!(sub_imm_x(31, 32, 16), None);
+    assert_eq!(add_imm_x_shift12(32, 31, 1), None);
+    assert_eq!(sub_imm_x_shift12(31, 32, 1), None);
+}
+
+#[test]
+fn encodes_unsigned_offset_x_register_loads_and_stores() {
+    assert_eq!(ldr_x_uimm(0, 1, 0), Some([0x20, 0x00, 0x40, 0xF9]));
+    assert_eq!(str_x_uimm(2, 3, 16), Some([0x62, 0x08, 0x00, 0xF9]));
+    assert_eq!(ldr_x_uimm(31, 31, 32760), Some([0xFF, 0xFF, 0x7F, 0xF9]));
+    assert_eq!(str_x_uimm(31, 31, 32760), Some([0xFF, 0xFF, 0x3F, 0xF9]));
+}
+
+#[test]
+fn rejects_unaligned_or_out_of_range_unsigned_offsets() {
+    assert_eq!(ldr_x_uimm(0, 1, 1), None);
+    assert_eq!(str_x_uimm(0, 1, 7), None);
+    assert_eq!(ldr_x_uimm(0, 1, 32768), None);
+    assert_eq!(str_x_uimm(0, 1, 32761), None);
+    assert_eq!(ldr_x_uimm(32, 1, 0), None);
+    assert_eq!(str_x_uimm(0, 32, 0), None);
+}
+
+#[test]
+fn encodes_unsigned_offset_w_register_loads_and_stores() {
+    assert_eq!(ldr_w_uimm(0, 1, 0), Some([0x20, 0x00, 0x40, 0xB9]));
+    assert_eq!(str_w_uimm(2, 3, 12), Some([0x62, 0x0C, 0x00, 0xB9]));
+    assert_eq!(ldr_w_uimm(31, 31, 16380), Some([0xFF, 0xFF, 0x7F, 0xB9]));
+    assert_eq!(str_w_uimm(31, 31, 16380), Some([0xFF, 0xFF, 0x3F, 0xB9]));
+}
+
+#[test]
+fn rejects_unaligned_or_out_of_range_w_unsigned_offsets() {
+    assert_eq!(ldr_w_uimm(0, 1, 1), None);
+    assert_eq!(str_w_uimm(0, 1, 3), None);
+    assert_eq!(ldr_w_uimm(0, 1, 16384), None);
+    assert_eq!(str_w_uimm(0, 1, 16381), None);
+    assert_eq!(ldr_w_uimm(32, 1, 0), None);
+    assert_eq!(str_w_uimm(0, 32, 0), None);
+}
+
+#[test]
+fn encodes_unsigned_offset_byte_and_halfword_loads_and_stores() {
+    assert_eq!(ldr_b_uimm(0, 1, 0), Some([0x20, 0x00, 0x40, 0x39]));
+    assert_eq!(str_b_uimm(2, 3, 4095), Some([0x62, 0xFC, 0x3F, 0x39]));
+    assert_eq!(ldr_h_uimm(4, 5, 2), Some([0xA4, 0x04, 0x40, 0x79]));
+    assert_eq!(str_h_uimm(31, 31, 8190), Some([0xFF, 0xFF, 0x3F, 0x79]));
+}
+
+#[test]
+fn rejects_unaligned_or_out_of_range_halfword_unsigned_offsets() {
+    assert_eq!(ldr_h_uimm(0, 1, 1), None);
+    assert_eq!(str_h_uimm(0, 1, 8192), None);
+    assert_eq!(ldr_h_uimm(32, 1, 0), None);
+    assert_eq!(str_h_uimm(0, 32, 0), None);
+    assert_eq!(ldr_b_uimm(0, 1, 4096), None);
+    assert_eq!(str_b_uimm(0, 32, 0), None);
+}
+
+#[test]
+fn encodes_flag_setting_add_and_sub() {
+    assert_eq!(adds_x(0, 0, 1), Some([0x00, 0x00, 0x01, 0xAB]));
+    assert_eq!(subs_x(0, 0, 1), Some([0x00, 0x00, 0x01, 0xEB]));
+    assert_eq!(adds_x(0, 31, 1), Some([0xE0, 0x03, 0x01, 0xAB]));
+    assert_eq!(adds_x(32, 0, 1), None);
+    assert_eq!(subs_x(0, 32, 1), None);
+}
+
+#[test]
+fn encodes_conditional_branches_by_instruction_offset() {
+    assert_eq!(b_cond(1, COND_VS), Some([0x26, 0x00, 0x00, 0x54]));
+    assert_eq!(b_cond(0, COND_VC), Some([0x07, 0x00, 0x00, 0x54]));
+    assert_eq!(b_cond(-2, 0), Some([0xC0, 0xFF, 0xFF, 0x54]));
+    assert_eq!(b_cond(262_143, COND_VS), Some([0xE6, 0xFF, 0x7F, 0x54]));
+    assert_eq!(b_cond(-262_144, COND_VS), Some([0x06, 0x00, 0x80, 0x54]));
+    assert_eq!(COND_VS, 0b0110);
+    assert_eq!(COND_VC, 0b0111);
+}
+
+#[test]
+fn rejects_conditional_branches_out_of_range() {
+    assert_eq!(b_cond(262_144, COND_VS), None);
+    assert_eq!(b_cond(-262_145, COND_VS), None);
+    assert_eq!(b_cond(0, 16), None);
+}
+
+#[test]
+fn encodes_the_breakpoint_trap() {
+    assert_eq!(brk0(), [0x00, 0x00, 0x20, 0xD4]);
+}
+
+#[test]
+fn encodes_move_wide_and_register_moves() {
+    assert_eq!(movz_x(0, 0, 1), Some([0x20, 0x00, 0x80, 0xD2]));
+    assert_eq!(movz_x(0, 1, 1), Some([0x20, 0x00, 0xA0, 0xD2]));
+    assert_eq!(movk_x(1, 1, 0x1234), Some([0x81, 0x46, 0xA2, 0xF2]));
+    assert_eq!(movn_x(2, 0, 0), Some([0x02, 0x00, 0x80, 0x92]));
+    assert_eq!(mov_x(3, 4), Some([0xE3, 0x03, 0x04, 0xAA]));
+    assert_eq!(movz_x(0, 4, 1), None);
+    assert_eq!(mov_x(32, 0), None);
+}
+
+#[test]
+fn encodes_logical_shifted_register_operations() {
+    assert_eq!(and_x(0, 1, 2, 0, 0), Some([0x20, 0x00, 0x02, 0x8A]));
+    assert_eq!(orr_x(0, 1, 2, 0, 3), Some([0x20, 0x0C, 0x02, 0xAA]));
+    assert_eq!(eor_x(0, 1, 2, 0, 0), Some([0x20, 0x00, 0x02, 0xCA]));
+    assert_eq!(ands_x(0, 1, 2, 0, 0), Some([0x20, 0x00, 0x02, 0xEA]));
+    assert_eq!(orr_x(0, 1, 2, 1, 4), Some([0x20, 0x10, 0x42, 0xAA]));
+    assert_eq!(orr_x(0, 1, 2, 2, 4), Some([0x20, 0x10, 0x82, 0xAA]));
+    assert_eq!(orr_x(0, 1, 2, 3, 4), Some([0x20, 0x10, 0xC2, 0xAA]));
+    assert_eq!(orr_x(0, 1, 2, 4, 4), None);
+    assert_eq!(orr_x(0, 1, 2, 0, 64), None);
+}
+
+#[test]
+fn encodes_bitfield_moves_and_extractions() {
+    assert_eq!(lsl_x(0, 1, 3), Some([0x20, 0xFC, 0xBD, 0xD3]));
+    assert_eq!(lsl_x(0, 1, 1), Some([0x20, 0xFC, 0xBF, 0xD3]));
+    assert_eq!(lsr_x(0, 1, 3), Some([0x20, 0xF0, 0x80, 0xD3]));
+    assert_eq!(asr_x(0, 1, 3), Some([0x20, 0xF0, 0x80, 0x93]));
+    assert_eq!(extr_x(0, 1, 2, 4), Some([0x20, 0x10, 0xC2, 0x93]));
+    assert_eq!(lsl_x(0, 1, 0), None);
+    assert_eq!(lsl_x(0, 1, 64), None);
+    assert_eq!(lsr_x(0, 1, 64), None);
+}
+
+#[test]
+fn encodes_variable_shifts_multiply_and_divide() {
+    assert_eq!(lslv_x(0, 1, 2), Some([0x20, 0x20, 0xC2, 0x9A]));
+    assert_eq!(lsrv_x(0, 1, 2), Some([0x20, 0x24, 0xC2, 0x9A]));
+    assert_eq!(asrv_x(0, 1, 2), Some([0x20, 0x28, 0xC2, 0x9A]));
+    assert_eq!(rorv_x(0, 1, 2), Some([0x20, 0x2C, 0xC2, 0x9A]));
+    assert_eq!(madd_x(0, 1, 2, 3), Some([0x20, 0x0C, 0x02, 0x9B]));
+    assert_eq!(msub_x(0, 1, 2, 3), Some([0x20, 0x8C, 0x02, 0x9B]));
+    assert_eq!(mul_x(0, 1, 2), Some([0x20, 0x7C, 0x02, 0x9B]));
+    assert_eq!(sdiv_x(0, 1, 2), Some([0x20, 0x0C, 0xC2, 0x9A]));
+    assert_eq!(udiv_x(0, 1, 2), Some([0x20, 0x08, 0xC2, 0x9A]));
+    assert_eq!(madd_x(0, 1, 2, 32), None);
+}
+
+#[test]
+fn encodes_compares_and_conditional_selects() {
+    assert_eq!(cmp_x(1, 5, false), Some([0x3F, 0x14, 0x00, 0xF1]));
+    assert_eq!(cmp_x(1, 1, true), Some([0x3F, 0x04, 0x40, 0xF1]));
+    assert_eq!(cmn_x(1, 5, false), Some([0x3F, 0x14, 0x00, 0xB1]));
+    assert_eq!(cmp_x(1, 4096, false), None);
+    assert_eq!(csel_x(0, 1, 2, 0), Some([0x20, 0x00, 0x82, 0x9A]));
+    assert_eq!(csinc_x(0, 1, 2, 0), Some([0x20, 0x04, 0x82, 0x9A]));
+    assert_eq!(csinv_x(0, 1, 2, 0), Some([0x20, 0x00, 0x82, 0xDA]));
+    assert_eq!(csneg_x(0, 31, 31, 0), Some([0xE0, 0x07, 0x9F, 0xDA]));
+    assert_eq!(csel_x(0, 1, 2, 16), None);
+}
+
+#[test]
+fn encodes_unconditional_compare_and_test_bit_branches() {
+    assert_eq!(b_x(1), Some([0x01, 0x00, 0x00, 0x14]));
+    assert_eq!(b_x(-2), Some([0xFE, 0xFF, 0xFF, 0x17]));
+    assert_eq!(bl_x(1), Some([0x01, 0x00, 0x00, 0x94]));
+    assert_eq!(br_x(5), Some([0xA0, 0x00, 0x1F, 0xD6]));
+    assert_eq!(blr_x(5), Some([0xA0, 0x00, 0x3F, 0xD6]));
+    assert_eq!(cbz_x(3, 2), Some([0x43, 0x00, 0x00, 0xB4]));
+    assert_eq!(cbnz_x(3, 2), Some([0x43, 0x00, 0x00, 0xB5]));
+    assert_eq!(tbz_x(4, 0, 3), Some([0x64, 0x00, 0x00, 0x36]));
+    assert_eq!(tbz_x(4, 37, 3), Some([0x64, 0x00, 0x28, 0xB6]));
+    assert_eq!(tbnz_x(4, 0, 3), Some([0x64, 0x00, 0x00, 0x37]));
+    assert_eq!(b_x(33_554_432), None);
+    assert_eq!(cbz_x(3, 262_144), None);
+    assert_eq!(tbz_x(4, 64, 0), None);
+    assert_eq!(tbz_x(4, 0, 8192), None);
+}
+
+#[test]
+fn encodes_register_offset_and_indexed_loads_and_stores() {
+    assert_eq!(ldr_x_reg(0, 1, 2, false), Some([0x20, 0x68, 0x62, 0xF8]));
+    assert_eq!(ldr_x_reg(0, 1, 2, true), Some([0x20, 0x78, 0x62, 0xF8]));
+    assert_eq!(str_x_reg(0, 1, 2, false), Some([0x20, 0x68, 0x22, 0xF8]));
+    assert_eq!(ldr_w_reg(0, 1, 2, false), Some([0x20, 0x68, 0x62, 0xB8]));
+    assert_eq!(str_w_reg(0, 1, 2, true), Some([0x20, 0x78, 0x22, 0xB8]));
+    assert_eq!(ldr_b_reg(0, 1, 2), Some([0x20, 0x08, 0x62, 0x38]));
+    assert_eq!(ldr_h_reg(0, 1, 2, true), Some([0x20, 0x18, 0x62, 0x78]));
+    assert_eq!(ldrsw_reg(0, 1, 2, false), Some([0x20, 0x68, 0xA2, 0xB8]));
+    assert_eq!(ldr_x_reg(0, 31, 3, false), Some([0xE0, 0x6B, 0x63, 0xF8]));
+    assert_eq!(ldr_x_pre(0, 1, 16), Some([0x20, 0x0C, 0x41, 0xF8]));
+    assert_eq!(str_x_pre(0, 1, 16), Some([0x20, 0x0C, 0x01, 0xF8]));
+    assert_eq!(ldr_x_post(0, 1, -8), Some([0x20, 0x84, 0x5F, 0xF8]));
+    assert_eq!(str_x_post(0, 1, 8), Some([0x20, 0x84, 0x00, 0xF8]));
+    assert_eq!(ldr_x_post(0, 1, 0), None);
+    assert_eq!(ldr_x_pre(0, 1, 256), None);
+    assert_eq!(ldr_x_pre(0, 1, -257), None);
+}
+
+#[test]
+fn encodes_extending_loads_and_register_pairs() {
+    assert_eq!(ldrsb_x(0, 1, 12), Some([0x20, 0x30, 0x80, 0x39]));
+    assert_eq!(ldrsh_x(0, 1, 12), Some([0x20, 0x18, 0x80, 0x79]));
+    assert_eq!(ldrsw_x(0, 1, 12), Some([0x20, 0x0C, 0x80, 0xB9]));
+    assert_eq!(ldrsb_x(0, 1, 4095), Some([0x20, 0xFC, 0xBF, 0x39]));
+    assert_eq!(ldrsh_x(0, 1, 1), None);
+    assert_eq!(ldrsw_x(0, 1, 16384), None);
+    assert_eq!(ldp_x(0, 1, 2, 16), Some([0x40, 0x04, 0x41, 0xA9]));
+    assert_eq!(stp_x(0, 1, 2, 16), Some([0x40, 0x04, 0x01, 0xA9]));
+    assert_eq!(stp_x_pre(29, 30, 31, -16), Some([0xFD, 0x7B, 0xBF, 0xA9]));
+    assert_eq!(ldp_x(29, 30, 31, -16), Some([0xFD, 0x7B, 0x7F, 0xA9]));
+    assert_eq!(ldp_x_pre(29, 30, 31, -16), Some([0xFD, 0x7B, 0xFF, 0xA9]));
+    assert_eq!(ldp_x_post(29, 30, 31, 16), Some([0xFD, 0x7B, 0xC1, 0xA8]));
+    assert_eq!(stp_x_post(29, 30, 31, 16), Some([0xFD, 0x7B, 0x81, 0xA8]));
+    assert_eq!(stp_x(0, 1, 2, 4), None);
+    assert_eq!(stp_x(0, 1, 2, 512), None);
+    assert_eq!(ldp_x_post(0, 1, 2, 0), None);
+}
+
+#[test]
+fn encodes_ordering_barriers_and_nop() {
+    assert_eq!(ldar_x(0, 1), Some([0x20, 0xFC, 0xDF, 0xC8]));
+    assert_eq!(stlr_x(0, 1), Some([0x20, 0xFC, 0x9F, 0xC8]));
+    assert_eq!(dsb_sy(), [0x9F, 0x30, 0x03, 0xD5]);
+    assert_eq!(dmb_sy(), [0xBF, 0x30, 0x03, 0xD5]);
+    assert_eq!(isb_sy(), [0xDF, 0x3F, 0x03, 0xD5]);
+    assert_eq!(nop(), [0x1F, 0x20, 0x03, 0xD5]);
+    assert_eq!(ldar_x(0, 32), None);
+}
+
+#[test]
+fn encodes_pc_relative_addresses() {
+    assert_eq!(adr_x(0, 8), Some([0x40, 0x00, 0x00, 0x10]));
+    assert_eq!(adr_x(0, -4), Some([0xE0, 0xFF, 0xFF, 0x10]));
+    assert_eq!(adrp_x(0, 4096), Some([0x00, 0x00, 0x00, 0xB0]));
+    assert_eq!(adrp_x(0, -4096), Some([0xE0, 0xFF, 0xFF, 0xF0]));
+    assert_eq!(adrp_x(0, 1), None);
+    assert_eq!(adr_x(0, 1_048_576), None);
+}
+
+#[test]
+fn encodes_extended_register_add_subtract_and_compare() {
+    assert_eq!(add_x_ext(0, 1, 2, EXT_UXTW, 0), Some([0x20, 0x40, 0x22, 0x8B]));
+    assert_eq!(add_x_ext(0, 1, 2, EXT_SXTW, 2), Some([0x20, 0xC8, 0x22, 0x8B]));
+    assert_eq!(adds_x_ext(0, 1, 2, EXT_UXTB, 0), Some([0x20, 0x00, 0x22, 0xAB]));
+    assert_eq!(sxtw_x(3, 4), Some([0xE3, 0xC3, 0x24, 0x8B]));
+    assert_eq!(uxtw_x(3, 4), Some([0xE3, 0x43, 0x24, 0x8B]));
+    assert_eq!(cmp_x_ext(1, 2, EXT_UXTW, 0), Some([0x3F, 0x40, 0x22, 0xEB]));
+    assert_eq!(sub_x_ext(0, 1, 2, EXT_UXTW, 0), Some([0x20, 0x40, 0x22, 0xCB]));
+    assert_eq!(subs_x_ext(0, 1, 2, EXT_SXTW, 1), Some([0x20, 0xC4, 0x22, 0xEB]));
+    assert_eq!(add_x_ext(0, 1, 2, 8, 0), None);
+    assert_eq!(add_x_ext(0, 1, 2, EXT_UXTW, 5), None);
+}
+
+#[test]
+fn encodes_inverted_logical_operations() {
+    assert_eq!(orn_x(0, 1, 2, 0, 0), Some([0x20, 0x00, 0x22, 0xAA]));
+    assert_eq!(bic_x(0, 1, 2, 0, 0), Some([0x20, 0x00, 0x22, 0x8A]));
+    assert_eq!(eon_x(0, 1, 2, 0, 0), Some([0x20, 0x00, 0x22, 0xCA]));
+    assert_eq!(bics_x(0, 1, 2, 0, 0), Some([0x20, 0x00, 0x22, 0xEA]));
+    assert_eq!(orn_x(0, 1, 2, 3, 4), Some([0x20, 0x10, 0xE2, 0xAA]));
+    assert_eq!(orn_x(0, 1, 2, 1, 4), Some([0x20, 0x10, 0x62, 0xAA]));
+}
+
+#[test]
+fn encodes_bitmask_immediates() {
+    assert_eq!(bitmask_fields(1), Some((1, 0, 0)));
+    assert_eq!(bitmask_fields(0x8000_0000_0000_0000), Some((1, 1, 0)));
+    assert_eq!(bitmask_fields(0x5555_5555_5555_5555), Some((0, 0, 60)));
+    assert_eq!(bitmask_fields(0xFF), Some((1, 0, 7)));
+    assert_eq!(bitmask_fields(0xFFFF), Some((1, 0, 15)));
+    assert_eq!(bitmask_fields(5), None);
+    assert_eq!(orr_x_imm(0, 31, 1), Some([0xE0, 0x03, 0x40, 0xB2]));
+    assert_eq!(orr_x_imm(0, 31, 3), Some([0xE0, 0x07, 0x40, 0xB2]));
+    assert_eq!(and_x_imm(0, 1, 0x00FF_00FF_00FF_00FF), Some([0x20, 0x9C, 0x00, 0x92]));
+    assert_eq!(and_x_imm(0, 1, 0x0000_FFFF_0000_FFFF), Some([0x20, 0x3C, 0x00, 0x92]));
+    assert_eq!(eor_x_imm(0, 1, 0x5555_5555_5555_5555), Some([0x20, 0xF0, 0x00, 0xD2]));
+    assert_eq!(ands_x_imm(0, 1, 0xF0F0_F0F0_F0F0_F0F0), Some([0x20, 0xCC, 0x04, 0xF2]));
+    assert_eq!(orr_x_imm(0, 31, 0x8000_0000_0000_0000), Some([0xE0, 0x03, 0x41, 0xB2]));
+    assert_eq!(and_x_imm(0, 1, 0xFF), Some([0x20, 0x1C, 0x40, 0x92]));
+    assert_eq!(orr_x_imm(0, 31, 0xFFFF), Some([0xE0, 0x3F, 0x40, 0xB2]));
+    assert_eq!(and_x_imm(0, 1, 5), None);
+    assert_eq!(and_x_imm(0, 32, 0xFF), None);
+}
+
+#[test]
+fn encodes_long_multiplies() {
+    assert_eq!(smull_x(0, 1, 2), Some([0x20, 0x7C, 0x22, 0x9B]));
+    assert_eq!(umull_x(0, 1, 2), Some([0x20, 0x7C, 0xA2, 0x9B]));
+    assert_eq!(smaddl_x(0, 1, 2, 3), Some([0x20, 0x0C, 0x22, 0x9B]));
+    assert_eq!(umaddl_x(0, 1, 2, 3), Some([0x20, 0x0C, 0xA2, 0x9B]));
+    assert_eq!(smsubl_x(0, 1, 2, 3), Some([0x20, 0x8C, 0x22, 0x9B]));
+    assert_eq!(umsubl_x(0, 1, 2, 3), Some([0x20, 0x8C, 0xA2, 0x9B]));
+    assert_eq!(smulh_x(0, 1, 2), Some([0x20, 0x7C, 0x42, 0x9B]));
+    assert_eq!(umulh_x(0, 1, 2), Some([0x20, 0x7C, 0xC2, 0x9B]));
+    assert_eq!(smull_x(0, 1, 32), None);
+}
+
+#[test]
+fn encodes_unscaled_offsets_literals_and_conditional_compares() {
+    assert_eq!(ldur_x(0, 1, -8), Some([0x20, 0x80, 0x5F, 0xF8]));
+    assert_eq!(stur_x(0, 1, 8), Some([0x20, 0x80, 0x00, 0xF8]));
+    assert_eq!(ldur_x(0, 1, 256), None);
+    assert_eq!(ldr_x_literal(0, 8), Some([0x00, 0x01, 0x00, 0x58]));
+    assert_eq!(ldr_x_literal(0, -4), Some([0x80, 0xFF, 0xFF, 0x58]));
+    assert_eq!(ldr_x_literal(0, 262_144), None);
+    assert_eq!(ccmp_x(1, 2, 0, 0), Some([0x10, 0x00, 0x42, 0xFA]));
+    assert_eq!(ccmp_x_imm(1, 5, 3, 1), Some([0x13, 0x18, 0x45, 0xFA]));
+    assert_eq!(ccmp_x(1, 2, 16, 0), None);
+}
+
+#[test]
+fn encodes_atomic_read_modify_writes() {
+    assert_eq!(ldadd_x(0, 2, 1, false, false), Some([0x41, 0x00, 0x20, 0xF8]));
+    assert_eq!(ldadd_x(0, 2, 1, true, false), Some([0x41, 0x00, 0xA0, 0xF8]));
+    assert_eq!(ldadd_x(0, 2, 1, false, true), Some([0x41, 0x00, 0x60, 0xF8]));
+    assert_eq!(ldadd_x(0, 2, 1, true, true), Some([0x41, 0x00, 0xE0, 0xF8]));
+    assert_eq!(ldclr_x(3, 4, 5, false, false), Some([0x85, 0x10, 0x23, 0xF8]));
+    assert_eq!(ldeor_x(3, 4, 5, false, false), Some([0x85, 0x20, 0x23, 0xF8]));
+    assert_eq!(ldset_x(3, 4, 5, false, false), Some([0x85, 0x30, 0x23, 0xF8]));
+    assert_eq!(swp_x(6, 7, 8, true, true), Some([0xE8, 0x80, 0xE6, 0xF8]));
+    assert_eq!(swp_x(6, 7, 8, false, false), Some([0xE8, 0x80, 0x26, 0xF8]));
+    assert_eq!(swp_x(6, 31, 8, false, true), Some([0xE8, 0x83, 0x66, 0xF8]));
+    assert_eq!(cas_x(0, 2, 1, false, false), Some([0x41, 0x7C, 0xA0, 0xC8]));
+    assert_eq!(cas_x(0, 2, 1, true, false), Some([0x41, 0x7C, 0xE0, 0xC8]));
+    assert_eq!(cas_x(0, 2, 1, false, true), Some([0x41, 0xFC, 0xA0, 0xC8]));
+    assert_eq!(cas_x(0, 2, 1, true, true), Some([0x41, 0xFC, 0xE0, 0xC8]));
+    assert_eq!(cas_x(0, 2, 32, false, false), None);
+}
+
+#[test]
+fn encodes_prefetch_and_system_register_accesses() {
+    assert_eq!(prfm_uimm(0, 1, 16), Some([0x20, 0x08, 0x80, 0xF9]));
+    assert_eq!(prfm_uimm(1, 31, 0), Some([0xE1, 0x03, 0x80, 0xF9]));
+    assert_eq!(prfm_uimm(24, 1, 32760), Some([0x38, 0xFC, 0xBF, 0xF9]));
+    assert_eq!(prfm_uimm(0, 1, 4), None);
+    assert_eq!(prfm_uimm(32, 1, 0), None);
+    assert_eq!(prfm_uimm(0, 1, 32768), None);
+    assert_eq!(mrs_tpidr_el0(0), Some([0x40, 0xD0, 0x3B, 0xD5]));
+    assert_eq!(msr_tpidr_el0(5), Some([0x45, 0xD0, 0x1B, 0xD5]));
+    assert_eq!(mrs_x(3, 3, 13, 0, 2, 0), Some([0x40, 0xD0, 0x3B, 0xD5]));
+    assert_eq!(mrs_x(3, 3, 14, 2, 2, 1), Some([0x41, 0xE2, 0x3B, 0xD5]));
+    assert_eq!(msr_x(3, 3, 14, 2, 2, 1), Some([0x41, 0xE2, 0x1B, 0xD5]));
+    assert_eq!(mrs_x(0, 3, 13, 0, 2, 0), None);
+    assert_eq!(mrs_x(3, 8, 13, 0, 2, 0), None);
+    assert_eq!(mrs_x(3, 3, 13, 0, 8, 0), None);
+    assert_eq!(mrs_x(3, 3, 13, 0, 2, 32), None);
 }

@@ -1,0 +1,65 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! The AArch64 syscall numbers are the asm-generic table, not the x86-64 one.
+
+use super::{
+    NUMBER_REGISTER, RESULT_REGISTER, SIGNAL_SET_BYTES, SYS_BRK, SYS_CLOCK_GETTIME, SYS_CLONE,
+    SYS_CLOSE, SYS_EXECVE, SYS_EXIT, SYS_EXIT_GROUP, SYS_FUTEX, SYS_GETPID, SYS_GETRANDOM,
+    SYS_GETRLIMIT, SYS_GETTID, SYS_MADVISE, SYS_MMAP, SYS_MPROTECT, SYS_MREMAP, SYS_MUNMAP,
+    SYS_OPENAT, SYS_PWRITEV2, SYS_READ, SYS_RT_SIGACTION, SYS_RT_SIGPROCMASK, SYS_SCHED_YIELD,
+    SYS_SYSINFO, SYS_TGKILL, SYS_WRITE, argument_register, svc0,
+};
+
+#[test]
+fn matches_the_asm_generic_table_for_the_calls_x86_64_also_names() {
+    assert_eq!(
+        (SYS_MMAP, SYS_MUNMAP, SYS_RT_SIGACTION, SYS_RT_SIGPROCMASK),
+        (222, 215, 134, 135)
+    );
+    assert_eq!(
+        (SYS_SCHED_YIELD, SYS_MREMAP, SYS_MADVISE, SYS_CLONE),
+        (124, 216, 233, 220)
+    );
+    assert_eq!(
+        (SYS_EXIT, SYS_GETRLIMIT, SYS_SYSINFO, SYS_FUTEX),
+        (93, 163, 179, 98)
+    );
+    assert_eq!((SYS_CLOCK_GETTIME, SYS_EXIT_GROUP, SYS_PWRITEV2), (113, 94, 287));
+}
+
+#[test]
+fn differs_from_the_x86_64_numbers() {
+    // x86-64: mmap 9, exit 60, exit_group 231, futex 202, clock_gettime 228.
+    assert_eq!(
+        (SYS_MMAP, SYS_EXIT, SYS_EXIT_GROUP, SYS_FUTEX, SYS_CLOCK_GETTIME),
+        (222, 93, 94, 98, 113)
+    );
+    assert_ne!(SYS_MMAP, 9);
+    assert_ne!(SYS_EXIT, 60);
+    assert_ne!(SYS_EXIT_GROUP, 231);
+}
+
+#[test]
+fn names_the_basic_io_and_memory_calls() {
+    assert_eq!((SYS_READ, SYS_WRITE, SYS_OPENAT, SYS_CLOSE), (63, 64, 56, 57));
+    assert_eq!((SYS_BRK, SYS_MPROTECT, SYS_EXECVE, SYS_GETRANDOM), (214, 226, 221, 278));
+    assert_eq!((SYS_GETPID, SYS_GETTID, SYS_TGKILL), (172, 178, 131));
+}
+
+#[test]
+fn describes_the_call_convention() {
+    assert_eq!(NUMBER_REGISTER, 8);
+    assert_eq!(RESULT_REGISTER, 0);
+    assert_eq!(SIGNAL_SET_BYTES, 8);
+    for index in 0..6 {
+        assert_eq!(argument_register(index), Some(index));
+    }
+    assert_eq!(argument_register(6), None);
+    assert_eq!(argument_register(u8::MAX), None);
+}
+
+#[test]
+fn encodes_svc_zero() {
+    assert_eq!(svc0(), [0x01, 0x00, 0x00, 0xD4]);
+}

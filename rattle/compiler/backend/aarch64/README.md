@@ -1,0 +1,112 @@
+# AArch64 groundwork
+
+Isolated pieces for a future AArch64 backend of Rattle. None of this is a
+backend yet: the compiler, its ABI, runtime, syscall lowering and ELF writing
+are still x86-64 Linux only.
+
+| Crate | Bazel target | What it holds |
+|---|---|---|
+| `inst` | `//compiler/backend/aarch64/inst` | 122 bit-exact encoders: arithmetic (register, extended register and immediate forms, flag-setting too), multiply, divide, long and high multiplies, variable and immediate shifts, bitfield moves, logical operations with shifted registers and bitmask immediates (`bitmask_fields`), `CMP`/`CMN`/`CCMP`, `CSEL` and its kin, `MOVZ`/`MOVK`/`MOVN`/`MOV`, `ADR`/`ADRP`, every branch form, unsigned-offset, register-offset, unscaled, pre- and post-indexed, extending and paired loads and stores, PC-relative literals, `LDAR`/`STLR`, the LSE atomics `LDADD`/`LDCLR`/`LDEOR`/`LDSET`/`SWP`/`CAS` with their orderings, `PRFM`, `MRS`/`MSR` (including `TPIDR_EL0`), barriers, `NOP`, `BRK #0`, `SVC #0` and `RET`. An out-of-range register, offset or condition gives `None`. |
+| `assembler` | `//compiler/backend/aarch64/assembler` | Labels and fixups over `inst`: `emit` appends an encoder's bytes, `jump` appends a reference (`B`, `BL`, `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ`, `ADR`, `ADRP`, a literal load) to a label, `new_label`/`label_here`/`bind` place labels, and `finish` resolves every offset in instructions through the encoders, refusing a target that is too far or never bound. The names mirror `x86/assembler`; that one is proved, this one is not. |
+| `abi` | `//compiler/backend/aarch64/abi` | The AAPCS64 scalar register map: integer arguments in X0-X7, the integer result in X0, 16-byte stack alignment, stack slots of later arguments; callee-saved registers, composites by size, and the rules that differ per operating system (variadic arguments, rounding, register pairs, narrow arguments, X18, the red zone). `PLATFORMS.md` quotes each rule's source. |
+| `runtime` | `//compiler/backend/aarch64/runtime` | The smallest Linux runtime as bytes, assembled with `assembler`: a `write` leaf, an `exit_group` leaf, a six-argument `syscall` wrapper in musl's style, and an entry point that writes a message and exits; the same two leaves and an entry point for macOS through `SVC #0x80`; and a Windows entry block that calls `GetStdHandle`, `WriteFile` and `ExitProcess` through import slots. Nothing is linked into an executable by the compiler yet. |
+| `link` | `//compiler/backend/aarch64/link` | Wraps code into executables. Linux: a static ELF64 file (`EM_AARCH64`) with one read-and-execute `PT_LOAD` segment that holds the headers and the code at `0x10000`, entry at the first code byte; no sections, relocations or data segment. macOS: a Mach-O 64 file with one `__TEXT` segment and a `LC_UNIXTHREAD`, no dyld. Windows: a PE32+ file with one section and an import directory for `KERNEL32.dll`. `linux_program_executable` and `macos_program_executable` wrap a program of `baseline` behind a three-instruction entry that calls it and exits with its result. |
+| `baseline` | `//compiler/backend/aarch64/baseline` | MIR to machine code in one pass, no register allocation, on an input that mirrors the MIR subset it covers (locals, constants, integer binary and unary operators including signed and unsigned division and remainder, narrowing casts, checked arithmetic that traps on overflow, assignment, a two-armed conditional, a switch on constants, calls between the functions of a program, addresses of locals, pointer offsets, stores and loads of 8, 16, 32 and 64 bits through them): every local an 8-byte stack slot, the link register saved in each frame, operands through X9-X11, arguments in X0-X7, the result in X0; the counterpart of `codegen/baseline`. |
+| `scalar` | `//compiler/backend/aarch64/scalar` | Leaf-function bodies composed from `abi` and `inst`: the wrapping `ADD X0, X0, X1; RET X30` and its `SUB` twin, and checked twins `ADDS; B.VC +1; BRK #0; RET` that trap with `BRK #0` on signed overflow. |
+| `sys` | `//compiler/backend/aarch64/sys` | Linux syscall numbers for AArch64 (the asm-generic table), the `SVC #0` encoding, and the call convention: number in X8, arguments in X0-X5, result in X0. |
+
+Each crate has a `rattle_test` target: `inst_run`, `assembler_run`, `runtime_run`,
+`link_run`, `baseline_run`, `abi_run`, `scalar_run` and `sys_run`. The committed `tests` phase in
+`.github/scripts/bootstrap-stage.sh` lists `inst_run`; the working tree adds the
+other seven. Every test is a
+hand-derived bit-exact vector. Nothing in this directory has been built or run
+locally.
+
+## What was checked against an independent source (2026-12-22)
+
+- The seventeen base opcodes and their field placements in `inst`, and
+  `SVC #0`, against QEMU's decode tree `target/arm/tcg/a64.decode`.
+- The syscall numbers against the kernel's `include/uapi/asm-generic/unistd.h`
+  (`__NR_mmap` resolves to `__NR3264_mmap`, 222); `SIGNAL_SET_BYTES` against
+  `arch/arm64/include/uapi/asm/signal.h`, which includes
+  `include/uapi/asm-generic/signal.h`; and the register convention against
+  `arch/arm64/kernel/syscall.c` (the number from `regs[8]`) and
+  `arch/arm64/include/asm/syscall.h` (arguments from `orig_x0` and
+  `regs[1..5]`, the result written to `regs[0]`).
+
+- The AAPCS64 register map and stack alignment in `abi` against the ARM
+  specification text `aapcs64/aapcs64.rst` (ARM-software/abi-aa): r0-r7 carry
+  arguments and results, "SP mod 16 = 0", and later arguments start at SP in
+  slots rounded to 8 bytes.
+- All 176 test vectors against an independent Python model of the
+  encoders, `tools/llvm_mc_check.py` (whose bitmask encoder is itself checked
+  against ARM's `DecodeBitMasks` rule), which also assembles each vector's
+  instruction with LLVM's `llvm-mc` for a third opinion (see below).
+
+The leaf bodies in `scalar` are concatenations of the checked encoders and
+have no separate check.
+
+## Limits
+
+- The encoders cover fixed forms only: no `ADD` or `SUB` shifted by a register
+  amount, no paired or register-offset loads and stores, no unconditional
+  branch and no `CBZ` or `TBZ`.
+- The wrapping bodies do not implement what the Rattle `+` and `-` operators
+  mean. The trapping bodies check the signed-overflow flag only (an unsigned
+  carry wraps) and use `BRK #0` in place of Rattle's panic path.
+- `sys` is a table and a convention, not a syscall lowering or a runtime.
+- Only `inst` is tracked; `abi`, `scalar` and `sys` are untracked until committed.
+
+## Checking with LLVM
+
+```
+python3 tools/llvm_mc_check.py --llvm-mc /opt/homebrew/opt/llvm/bin/llvm-mc \
+    --triple aarch64-linux-gnu --triple arm64-apple-darwin --triple aarch64-pc-windows-msvc
+python3 tools/llvm_mc_check.py --elf    # writes /tmp/rattle-aarch64-hello.elf
+python3 tools/llvm_mc_check.py --macho  # /tmp/rattle-macos-hello and /tmp/rattle-macos-return (exit 42)
+python3 tools/llvm_mc_check.py --pe      # writes /tmp/rattle-windows-hello.exe (runs on Windows on ARM64)
+python3 tools/llvm_mc_check.py --static  # the encoders' constants against the model's
+```
+
+On Apple silicon, `/tmp/rattle-macos-hello` prints its message and `/tmp/rattle-macos-return`
+exits with status 42, which is the result of a program compiled by `baseline`: the first
+end-to-end runs of generated code. On Linux on AArch64, or under `qemu-aarch64`, the two
+`/tmp/rattle-aarch64-*.elf` files do the same.
+
+reads every `assert_eq!` vector in `inst/src/tests.rt`, re-encodes it with its
+own model, assembles the same instruction with `llvm-mc`, and compares all
+three. `--model-only` needs no LLVM. The AArch64 encodings do not depend on the
+operating system; the triples only show that the same machine code is accepted
+for every target. The programs with labels and the ELF are checked the same
+way: `llvm-mc` assembles their listing, and `llvm-readelf` and `llvm-objdump`
+read and disassemble the executable.
+
+## Distance to a real backend
+
+The target name is already accepted at the front: `BuildTarget::Aarch64Linux`
+parses `"aarch64-linux"` in `compiler/resolve/src/collect/options.rt`, and the
+resolve tests assert both names. `BuildTarget` has just the two variants;
+`#![targets(..)]` takes several names, a dependency that lacks a crate's
+target is refused (`DependencyLacksTarget`), and the value has an AnTT format
+(`compiler/resolve/specs/Formats/CollectOptionsBuildTarget.antt`). Outside
+this directory `X64Linux` is consulted in seven files, all at the resolve and
+driver layers or in that format: the code generator has no target dispatch
+that `Aarch64Linux` could plug into. The driver says so itself in
+`compiler/driver/src/outputs.rt`: "The only one that has a backend." above
+`const TARGET: BuildTarget = BuildTarget::X64Linux;`. Everything downstream
+is still pinned to x86-64. On 2026-12-22, 262 files under `rattle/` carried
+`#![targets("x86_64-linux")]`, and no other target string appeared anywhere:
+
+| Area | Files |
+|---|---|
+| `compiler/backend` | 163, of which `codegen/optimizing` 62, `codegen/quick` 11, `passes/quick-specialize` 10, `codegen/baseline` 9 |
+| `compiler/proving` | 17 |
+| `compiler/base` | 9 |
+| `compiler/cli`, `compiler/driver` | 7, 6 |
+| `compiler/lower`, `compiler/types`, `compiler/syntax`, `compiler/typeck`, `compiler/traits` | 5, 4, 4, 3, 3 |
+| `tools/frames`, `tools/format` | 5, 3 |
+
+The ISA-specific parts are small (`x86/encode` and `x86/assembler`: 4 files;
+`abi/tables` and `abi/ffi`: 8), but the optimizing code generator, the ABI
+layout and the runtime are written against x86-64. The pieces in this
+directory are the only AArch64-specific code in the tree.

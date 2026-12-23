@@ -3,6 +3,9 @@
 
 //! The first AArch64 instruction encodings. This is an isolated encoding
 //! primitive, not a MIR backend, ABI implementation, or executable builder.
+//!
+//! The base opcodes and field placements were checked against QEMU's decode
+//! tree (`target/arm/tcg/a64.decode`) on 2026-12-22.
 
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
@@ -23,6 +26,174 @@ pub fn add_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     Some(word.to_le_bytes())
 }
 
+/// Encodes `SUB Xd, Xn, Xm` (64-bit, shifted-register form) as little-endian
+/// instruction bytes. Register 31 denotes XZR in this form, not SP.
+///
+/// Returns `None` if any register number is outside the architectural 0..=31
+/// encoding range.
+pub fn sub_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    let word = 0xCB00_0000u32 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes the 64-bit `ADD Xd/SP, Xn/SP, #imm12` immediate form as
+/// little-endian instruction bytes. Register 31 denotes SP in this form.
+/// The immediate is unshifted and must fit in 12 bits.
+pub fn add_imm_x(rd: u8, rn: u8, imm12: u16) -> Option<[u8; 4]> {
+    add_sub_imm_x(rd, rn, imm12, false, false)
+}
+
+/// Encodes the 64-bit `SUB Xd/SP, Xn/SP, #imm12` immediate form as
+/// little-endian instruction bytes. Register 31 denotes SP in this form.
+/// The immediate is unshifted and must fit in 12 bits.
+pub fn sub_imm_x(rd: u8, rn: u8, imm12: u16) -> Option<[u8; 4]> {
+    add_sub_imm_x(rd, rn, imm12, false, true)
+}
+
+/// Encodes 64-bit `ADD Xd/SP, Xn/SP, #imm12, LSL #12` as little-endian bytes.
+/// Register 31 denotes SP in this form.
+pub fn add_imm_x_shift12(rd: u8, rn: u8, imm12: u16) -> Option<[u8; 4]> {
+    add_sub_imm_x(rd, rn, imm12, true, false)
+}
+
+/// Encodes 64-bit `SUB Xd/SP, Xn/SP, #imm12, LSL #12` as little-endian bytes.
+/// Register 31 denotes SP in this form.
+pub fn sub_imm_x_shift12(rd: u8, rn: u8, imm12: u16) -> Option<[u8; 4]> {
+    add_sub_imm_x(rd, rn, imm12, true, true)
+}
+
+fn add_sub_imm_x(
+    rd: u8,
+    rn: u8,
+    imm12: u16,
+    shift12: bool,
+    subtract: bool,
+) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || imm12 > 4095 {
+        return None;
+    }
+    let base = if subtract { 0xD100_0000u32 } else { 0x9100_0000u32 };
+    let shift: u32 = if shift12 { 1 << 22 } else { 0 };
+    let word = base
+        | shift
+        | ((imm12 as u32) << 10)
+        | ((rn as u32) << 5)
+        | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `LDR Xt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset must be 8-byte aligned and at most 32760. Register 31 is
+/// XZR for the transfer register and SP for the base register.
+pub fn ldr_x_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_x_uimm(rt, rn, byte_offset, true)
+}
+
+/// Encodes `STR Xt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset must be 8-byte aligned and at most 32760. Register 31 is
+/// XZR for the transfer register and SP for the base register.
+pub fn str_x_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_x_uimm(rt, rn, byte_offset, false)
+}
+
+fn load_store_x_uimm(
+    rt: u8,
+    rn: u8,
+    byte_offset: u16,
+    load: bool,
+) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 || byte_offset % 8 != 0 || byte_offset > 32760 {
+        return None;
+    }
+    let base = if load { 0xF940_0000u32 } else { 0xF900_0000u32 };
+    let imm12 = (byte_offset / 8) as u32;
+    let word = base | (imm12 << 10) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `LDR Wt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset must be 4-byte aligned and at most 16380. Register 31 is
+/// WZR for the transfer register and SP for the base register.
+pub fn ldr_w_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_w_uimm(rt, rn, byte_offset, true)
+}
+
+/// Encodes `STR Wt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset must be 4-byte aligned and at most 16380. Register 31 is
+/// WZR for the transfer register and SP for the base register.
+pub fn str_w_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_w_uimm(rt, rn, byte_offset, false)
+}
+
+fn load_store_w_uimm(
+    rt: u8,
+    rn: u8,
+    byte_offset: u16,
+    load: bool,
+) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 || byte_offset % 4 != 0 || byte_offset > 16380 {
+        return None;
+    }
+    let base = if load { 0xB940_0000u32 } else { 0xB900_0000u32 };
+    let imm12 = (byte_offset / 4) as u32;
+    let word = base | (imm12 << 10) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `LDRB Wt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset is at most 4095. Register 31 is WZR for the transfer
+/// register and SP for the base register.
+pub fn ldr_b_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_bh_uimm(rt, rn, byte_offset, false, true)
+}
+
+/// Encodes `STRB Wt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset is at most 4095. Register 31 is WZR for the transfer
+/// register and SP for the base register.
+pub fn str_b_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_bh_uimm(rt, rn, byte_offset, false, false)
+}
+
+/// Encodes `LDRH Wt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset must be 2-byte aligned and at most 8190. Register 31 is
+/// WZR for the transfer register and SP for the base register.
+pub fn ldr_h_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_bh_uimm(rt, rn, byte_offset, true, true)
+}
+
+/// Encodes `STRH Wt, [Xn/SP, #byte_offset]` using the unsigned-immediate form.
+/// The byte offset must be 2-byte aligned and at most 8190. Register 31 is
+/// WZR for the transfer register and SP for the base register.
+pub fn str_h_uimm(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_bh_uimm(rt, rn, byte_offset, true, false)
+}
+
+fn load_store_bh_uimm(
+    rt: u8,
+    rn: u8,
+    byte_offset: u16,
+    halfword: bool,
+    load: bool,
+) -> Option<[u8; 4]> {
+    let scale: u16 = if halfword { 2 } else { 1 };
+    let max_offset: u16 = 4095 * scale;
+    if rt > 31 || rn > 31 || byte_offset % scale != 0 || byte_offset > max_offset {
+        return None;
+    }
+    let base = match (halfword, load) {
+        (true, true) => 0x7940_0000u32,
+        (true, false) => 0x7900_0000u32,
+        (false, true) => 0x3940_0000u32,
+        (false, false) => 0x3900_0000u32,
+    };
+    let imm12 = (byte_offset / scale) as u32;
+    let word = base | (imm12 << 10) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
 /// Encodes `RET Xn` as little-endian instruction bytes. Register 31 denotes
 /// XZR; the default architectural return register is X30.
 ///
@@ -34,4 +205,952 @@ pub fn ret_x(rn: u8) -> Option<[u8; 4]> {
     }
     let word = 0xD65F_0000u32 | ((rn as u32) << 5);
     Some(word.to_le_bytes())
+}
+
+/// Encodes `ADDS Xd, Xn, Xm` (64-bit, shifted-register form), which also sets
+/// the NZCV flags, as little-endian instruction bytes. Register 31 denotes XZR.
+///
+/// Returns `None` if any register number is outside the architectural 0..=31
+/// encoding range.
+pub fn adds_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    add_sub_flags_x(rd, rn, rm, false)
+}
+
+/// Encodes `SUBS Xd, Xn, Xm` (64-bit, shifted-register form), which also sets
+/// the NZCV flags, as little-endian instruction bytes. Register 31 denotes XZR.
+///
+/// Returns `None` if any register number is outside the architectural 0..=31
+/// encoding range.
+pub fn subs_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    add_sub_flags_x(rd, rn, rm, true)
+}
+
+fn add_sub_flags_x(rd: u8, rn: u8, rm: u8, subtract: bool) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    let base = if subtract { 0xEB00_0000u32 } else { 0xAB00_0000u32 };
+    let word = base | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+/// The `B.cond` condition code for "overflow set", the branch a checked
+/// `ADDS` or `SUBS` takes to an overflow path.
+pub const COND_VS: u8 = 0b0110;
+
+/// The `B.cond` condition code for "overflow clear", the branch a checked
+/// `ADDS` or `SUBS` takes past an overflow path.
+pub const COND_VC: u8 = 0b0111;
+
+/// Encodes `B.cond label` as little-endian instruction bytes. `offset` is the
+/// distance to the label in 32-bit instructions, relative to this one, and
+/// must fit in 19 signed bits; `cond` is a 4-bit condition such as
+/// [`COND_VS`].
+///
+/// Returns `None` if the offset or condition does not fit its field.
+pub fn b_cond(offset: i32, cond: u8) -> Option<[u8; 4]> {
+    if offset < -262_144 || offset > 262_143 || cond > 15 {
+        return None;
+    }
+    let imm19 = (offset as u32 & 0x07_FFFF) << 5;
+    Some((0x5400_0000u32 | imm19 | cond as u32).to_le_bytes())
+}
+
+/// Encodes `BRK #0`, the breakpoint trap, as little-endian instruction bytes.
+/// On Linux it raises SIGTRAP, so it can stand in for a panic path that the
+/// backend does not have yet.
+pub fn brk0() -> [u8; 4] {
+    0xD420_0000u32.to_le_bytes()
+}
+
+// Move wide: materialise a 64-bit constant in up to four pieces.
+
+/// Encodes `MOVZ Xd, #imm16, LSL #(16*hw)`; `hw` selects the 16-bit lane.
+pub fn movz_x(rd: u8, hw: u8, imm16: u16) -> Option<[u8; 4]> {
+    move_wide_x(0xD280_0000, rd, hw, imm16)
+}
+
+/// Encodes `MOVN Xd, #imm16, LSL #(16*hw)`.
+pub fn movn_x(rd: u8, hw: u8, imm16: u16) -> Option<[u8; 4]> {
+    move_wide_x(0x9280_0000, rd, hw, imm16)
+}
+
+/// Encodes `MOVK Xd, #imm16, LSL #(16*hw)`, keeping the other lanes.
+pub fn movk_x(rd: u8, hw: u8, imm16: u16) -> Option<[u8; 4]> {
+    move_wide_x(0xF280_0000, rd, hw, imm16)
+}
+
+fn move_wide_x(base: u32, rd: u8, hw: u8, imm16: u16) -> Option<[u8; 4]> {
+    if rd > 31 || hw > 3 {
+        return None;
+    }
+    Some((base | ((hw as u32) << 21) | ((imm16 as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `MOV Xd, Xm`, which is `ORR Xd, XZR, Xm`. Register 31 is XZR.
+pub fn mov_x(rd: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rm > 31 {
+        return None;
+    }
+    Some((0xAA00_03E0 | ((rm as u32) << 16) | rd as u32).to_le_bytes())
+}
+
+// Logical operations, shifted register: shift is 0 LSL, 1 LSR, 2 ASR, 3 ROR.
+
+/// Encodes `AND Xd, Xn, Xm, <shift> #amount`. Register 31 is XZR.
+pub fn and_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0x8A00_0000, rd, rn, rm, shift, amount)
+}
+
+/// Encodes `ORR Xd, Xn, Xm, <shift> #amount`. Register 31 is XZR.
+pub fn orr_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0xAA00_0000, rd, rn, rm, shift, amount)
+}
+
+/// Encodes `EOR Xd, Xn, Xm, <shift> #amount`. Register 31 is XZR.
+pub fn eor_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0xCA00_0000, rd, rn, rm, shift, amount)
+}
+
+/// Encodes `ANDS Xd, Xn, Xm, <shift> #amount`, which sets the NZCV flags.
+pub fn ands_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0xEA00_0000, rd, rn, rm, shift, amount)
+}
+
+fn logical_shift_x(base: u32, rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || shift > 3 || amount > 63 {
+        return None;
+    }
+    // The shift is bits 23..22; bit 21 is the separate N bit that the base
+    // already carries for the inverted forms (ORN, BIC, EON, BICS).
+    let field = (shift as u32) << 22;
+    let word = base
+        | field
+        | ((rm as u32) << 16)
+        | ((amount as u32) << 10)
+        | ((rn as u32) << 5)
+        | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// Bitfield moves by an immediate, the 64-bit forms (N = 1).
+
+/// Encodes `LSL Xd, Xn, #amount` for 1 <= amount <= 63.
+pub fn lsl_x(rd: u8, rn: u8, amount: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || amount == 0 || amount > 63 {
+        return None;
+    }
+    ubfm_x(rd, rn, 64 - amount, 63)
+}
+
+/// Encodes `LSR Xd, Xn, #amount` for 1 <= amount <= 63.
+pub fn lsr_x(rd: u8, rn: u8, amount: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || amount == 0 || amount > 63 {
+        return None;
+    }
+    ubfm_x(rd, rn, 0, 63 - amount)
+}
+
+/// Encodes `ASR Xd, Xn, #amount` for 1 <= amount <= 63.
+pub fn asr_x(rd: u8, rn: u8, amount: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || amount == 0 || amount > 63 {
+        return None;
+    }
+    let word = 0x9380_0000 | ((((63 - amount) as u32) << 10) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `EXTR Xd, Xn, Xm, #amount`, a rotate when Xn and Xm are the same.
+pub fn extr_x(rd: u8, rn: u8, rm: u8, amount: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || amount > 63 {
+        return None;
+    }
+    let word = 0x93C0_0000 | ((rm as u32) << 16) | ((amount as u32) << 10) | ((rn as u32) << 5)
+        | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+fn ubfm_x(rd: u8, rn: u8, immr: u8, imms: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || immr > 63 || imms > 63 {
+        return None;
+    }
+    let word = 0xD380_0000 | ((immr as u32) << 16) | ((imms as u32) << 10) | ((rn as u32) << 5)
+        | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// Variable shifts.
+
+/// Encodes `LSLV Xd, Xn, Xm`. Register 31 is XZR.
+pub fn lslv_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x9AC0_2000, rd, rn, rm)
+}
+
+/// Encodes `LSRV Xd, Xn, Xm`. Register 31 is XZR.
+pub fn lsrv_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x9AC0_2400, rd, rn, rm)
+}
+
+/// Encodes `ASRV Xd, Xn, Xm`. Register 31 is XZR.
+pub fn asrv_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x9AC0_2800, rd, rn, rm)
+}
+
+/// Encodes `RORV Xd, Xn, Xm`. Register 31 is XZR.
+pub fn rorv_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x9AC0_2C00, rd, rn, rm)
+}
+
+/// Encodes `SDIV Xd, Xn, Xm`. Register 31 is XZR.
+pub fn sdiv_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x9AC0_0C00, rd, rn, rm)
+}
+
+/// Encodes `UDIV Xd, Xn, Xm`. Register 31 is XZR.
+pub fn udiv_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x9AC0_0800, rd, rn, rm)
+}
+
+fn data_3r_x(base: u32, rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((base | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+// Multiply: Xd = Xa + Xn * Xm, and its aliases.
+
+/// Encodes `MADD Xd, Xn, Xm, Xa`. Register 31 is XZR.
+pub fn madd_x(rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    multiply_x(0x9B00_0000, rd, rn, rm, ra)
+}
+
+/// Encodes `MSUB Xd, Xn, Xm, Xa`, Xd = Xa - Xn * Xm.
+pub fn msub_x(rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    multiply_x(0x9B00_8000, rd, rn, rm, ra)
+}
+
+/// Encodes `MUL Xd, Xn, Xm`, which is `MADD` with Xa = XZR.
+pub fn mul_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    multiply_x(0x9B00_0000, rd, rn, rm, 31)
+}
+
+fn multiply_x(base: u32, rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || ra > 31 {
+        return None;
+    }
+    let word = base | ((rm as u32) << 16) | ((ra as u32) << 10) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// Compare against an immediate, which sets the NZCV flags.
+
+/// Encodes `CMP Xn, #imm12` (`SUBS XZR, Xn, #imm12`).
+pub fn cmp_x(rn: u8, imm12: u16, shift12: bool) -> Option<[u8; 4]> {
+    add_sub_imm_x(31, rn, imm12, shift12, true)
+}
+
+/// Encodes `CMN Xn, #imm12` (`ADDS XZR, Xn, #imm12`).
+pub fn cmn_x(rn: u8, imm12: u16, shift12: bool) -> Option<[u8; 4]> {
+    add_sub_imm_x(31, rn, imm12, shift12, false)
+}
+
+// Conditional select.
+
+/// Encodes `CSEL Xd, Xn, Xm, cond`. Register 31 is XZR.
+pub fn csel_x(rd: u8, rn: u8, rm: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_x(0x9A80_0000, rd, rn, rm, cond)
+}
+
+/// Encodes `CSINC Xd, Xn, Xm, cond`; with Xn = Xm = XZR it is `CSET Xd, cond`.
+pub fn csinc_x(rd: u8, rn: u8, rm: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_x(0x9A80_0400, rd, rn, rm, cond)
+}
+
+/// Encodes `CSINV Xd, Xn, Xm, cond`.
+pub fn csinv_x(rd: u8, rn: u8, rm: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_x(0xDA80_0000, rd, rn, rm, cond)
+}
+
+/// Encodes `CSNEG Xd, Xn, Xm, cond`.
+pub fn csneg_x(rd: u8, rn: u8, rm: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_x(0xDA80_0400, rd, rn, rm, cond)
+}
+
+fn conditional_x(base: u32, rd: u8, rn: u8, rm: u8, cond: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || cond > 15 {
+        return None;
+    }
+    let word = base | ((rm as u32) << 16) | ((cond as u32) << 12) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// Branches. Offsets are in 32-bit instructions, relative to the branch.
+
+/// Encodes `B label`; `offset` must fit in 26 signed bits.
+pub fn b_x(offset: i32) -> Option<[u8; 4]> {
+    if offset < -33_554_432 || offset > 33_554_431 {
+        return None;
+    }
+    Some((0x1400_0000 | (offset as u32 & 0x03FF_FFFF)).to_le_bytes())
+}
+
+/// Encodes `BL label`; `offset` must fit in 26 signed bits.
+pub fn bl_x(offset: i32) -> Option<[u8; 4]> {
+    if offset < -33_554_432 || offset > 33_554_431 {
+        return None;
+    }
+    Some((0x9400_0000 | (offset as u32 & 0x03FF_FFFF)).to_le_bytes())
+}
+
+/// Encodes `BR Xn`. Register 31 is XZR.
+pub fn br_x(rn: u8) -> Option<[u8; 4]> {
+    if rn > 31 {
+        return None;
+    }
+    Some((0xD61F_0000 | ((rn as u32) << 5)).to_le_bytes())
+}
+
+/// Encodes `BLR Xn`. Register 31 is XZR.
+pub fn blr_x(rn: u8) -> Option<[u8; 4]> {
+    if rn > 31 {
+        return None;
+    }
+    Some((0xD63F_0000 | ((rn as u32) << 5)).to_le_bytes())
+}
+
+/// Encodes `CBZ Xt, label`; `offset` must fit in 19 signed bits.
+pub fn cbz_x(rt: u8, offset: i32) -> Option<[u8; 4]> {
+    compare_branch_x(0xB400_0000, rt, offset)
+}
+
+/// Encodes `CBNZ Xt, label`; `offset` must fit in 19 signed bits.
+pub fn cbnz_x(rt: u8, offset: i32) -> Option<[u8; 4]> {
+    compare_branch_x(0xB500_0000, rt, offset)
+}
+
+fn compare_branch_x(base: u32, rt: u8, offset: i32) -> Option<[u8; 4]> {
+    if rt > 31 || offset < -262_144 || offset > 262_143 {
+        return None;
+    }
+    Some((base | ((offset as u32 & 0x07_FFFF) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `TBZ Xt, #bit, label`; `bit` is 0..=63 and `offset` fits in 14 signed bits.
+pub fn tbz_x(rt: u8, bit: u8, offset: i32) -> Option<[u8; 4]> {
+    test_branch_x(0x3600_0000, rt, bit, offset)
+}
+
+/// Encodes `TBNZ Xt, #bit, label`; `bit` is 0..=63 and `offset` fits in 14 signed bits.
+pub fn tbnz_x(rt: u8, bit: u8, offset: i32) -> Option<[u8; 4]> {
+    test_branch_x(0x3700_0000, rt, bit, offset)
+}
+
+fn test_branch_x(base: u32, rt: u8, bit: u8, offset: i32) -> Option<[u8; 4]> {
+    if rt > 31 || bit > 63 || offset < -8192 || offset > 8191 {
+        return None;
+    }
+    let b5 = ((bit as u32) >> 5) << 31;
+    let b40 = ((bit as u32) & 31) << 19;
+    Some((base | b5 | b40 | ((offset as u32 & 0x3FFF) << 5) | rt as u32).to_le_bytes())
+}
+
+// Loads and stores with a register offset (the index is extended, then
+// optionally scaled by the access size).
+
+/// Encodes `LDR Xt, [Xn/SP, Xm{, LSL #8}]` (`scaled` adds the shift).
+pub fn ldr_x_reg(rt: u8, rn: u8, rm: u8, scaled: bool) -> Option<[u8; 4]> {
+    load_store_reg(0xF860_6800, rt, rn, rm, scaled)
+}
+
+/// Encodes `STR Xt, [Xn/SP, Xm{, LSL #8}]` (`scaled` adds the shift).
+pub fn str_x_reg(rt: u8, rn: u8, rm: u8, scaled: bool) -> Option<[u8; 4]> {
+    load_store_reg(0xF820_6800, rt, rn, rm, scaled)
+}
+
+/// Encodes `LDR Wt, [Xn/SP, Xm{, LSL #2}]` (`scaled` adds the shift).
+pub fn ldr_w_reg(rt: u8, rn: u8, rm: u8, scaled: bool) -> Option<[u8; 4]> {
+    load_store_reg(0xB860_6800, rt, rn, rm, scaled)
+}
+
+/// Encodes `STR Wt, [Xn/SP, Xm{, LSL #2}]` (`scaled` adds the shift).
+pub fn str_w_reg(rt: u8, rn: u8, rm: u8, scaled: bool) -> Option<[u8; 4]> {
+    load_store_reg(0xB820_6800, rt, rn, rm, scaled)
+}
+
+/// Encodes `LDRB Wt, [Xn/SP, Xm]`.
+pub fn ldr_b_reg(rt: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    load_store_reg(0x3860_0800, rt, rn, rm, false)
+}
+
+/// Encodes `LDRH Wt, [Xn/SP, Xm{, LSL #1}]` (`scaled` adds the shift).
+pub fn ldr_h_reg(rt: u8, rn: u8, rm: u8, scaled: bool) -> Option<[u8; 4]> {
+    load_store_reg(0x7860_0800, rt, rn, rm, scaled)
+}
+
+/// Encodes `LDRSW Xt, [Xn/SP, Xm{, LSL #2}]` (`scaled` adds the shift).
+pub fn ldrsw_reg(rt: u8, rn: u8, rm: u8, scaled: bool) -> Option<[u8; 4]> {
+    load_store_reg(0xB8A0_6800, rt, rn, rm, scaled)
+}
+
+fn load_store_reg(base: u32, rt: u8, rn: u8, rm: u8, scaled: bool) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    let s = if scaled { 1 << 12 } else { 0 };
+    Some((base | s | ((rm as u32) << 16) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+// Pre- and post-indexed 64-bit loads and stores with a 9-bit offset.
+
+/// Encodes `LDR Xt, [Xn/SP, #imm]!`; the base moves to the address.
+pub fn ldr_x_pre(rt: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_idx(0xF840_0C00, rt, rn, imm9, false)
+}
+
+/// Encodes `STR Xt, [Xn/SP, #imm]!`; the base moves to the address.
+pub fn str_x_pre(rt: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_idx(0xF800_0C00, rt, rn, imm9, false)
+}
+
+/// Encodes `LDR Xt, [Xn/SP], #imm`; the base moves by `imm` after the load.
+pub fn ldr_x_post(rt: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_idx(0xF840_0400, rt, rn, imm9, true)
+}
+
+/// Encodes `STR Xt, [Xn/SP], #imm`; the base moves by `imm` after the store.
+pub fn str_x_post(rt: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_idx(0xF800_0400, rt, rn, imm9, true)
+}
+
+fn load_store_idx(base: u32, rt: u8, rn: u8, imm9: i16, nonzero: bool) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 || imm9 < -256 || imm9 > 255 || (nonzero && imm9 == 0) {
+        return None;
+    }
+    Some((base | (((imm9 as u32) & 0x1FF) << 12) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+// Sign- and zero-extending loads with an unsigned offset.
+
+/// Encodes `LDRSB Xt, [Xn/SP, #byte_offset]`.
+pub fn ldrsb_x(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_x_uimm_scaled(0x3980_0000, rt, rn, byte_offset, 1)
+}
+
+/// Encodes `LDRSH Xt, [Xn/SP, #byte_offset]`; the offset is 2-byte aligned.
+pub fn ldrsh_x(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_x_uimm_scaled(0x7980_0000, rt, rn, byte_offset, 2)
+}
+
+/// Encodes `LDRSW Xt, [Xn/SP, #byte_offset]`; the offset is 4-byte aligned.
+pub fn ldrsw_x(rt: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    load_store_x_uimm_scaled(0xB980_0000, rt, rn, byte_offset, 4)
+}
+
+fn load_store_x_uimm_scaled(
+    base: u32,
+    rt: u8,
+    rn: u8,
+    byte_offset: u16,
+    scale: u16,
+) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 || byte_offset % scale != 0 || byte_offset > 4095 * scale {
+        return None;
+    }
+    let imm12 = (byte_offset / scale) as u32;
+    Some((base | (imm12 << 10) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+// Load and store a pair of 64-bit registers.
+
+/// Encodes `LDP Xt1, Xt2, [Xn/SP, #byte_offset]`; the offset is a multiple of 8 in -512..=504.
+pub fn ldp_x(rt: u8, rt2: u8, rn: u8, byte_offset: i16) -> Option<[u8; 4]> {
+    load_store_pair(0xA940_0000, rt, rt2, rn, byte_offset, false)
+}
+
+/// Encodes `STP Xt1, Xt2, [Xn/SP, #byte_offset]`; the offset is a multiple of 8 in -512..=504.
+pub fn stp_x(rt: u8, rt2: u8, rn: u8, byte_offset: i16) -> Option<[u8; 4]> {
+    load_store_pair(0xA900_0000, rt, rt2, rn, byte_offset, false)
+}
+
+/// Encodes `STP Xt1, Xt2, [Xn/SP, #imm]!`, the prologue form.
+pub fn stp_x_pre(rt: u8, rt2: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_pair(0xA980_0000, rt, rt2, rn, imm9, false)
+}
+
+/// Encodes `LDP Xt1, Xt2, [Xn/SP, #imm]!`.
+pub fn ldp_x_pre(rt: u8, rt2: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_pair(0xA9C0_0000, rt, rt2, rn, imm9, false)
+}
+
+/// Encodes `LDP Xt1, Xt2, [Xn/SP], #imm`, the epilogue form.
+pub fn ldp_x_post(rt: u8, rt2: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_pair(0xA8C0_0000, rt, rt2, rn, imm9, true)
+}
+
+/// Encodes `STP Xt1, Xt2, [Xn/SP], #imm`.
+pub fn stp_x_post(rt: u8, rt2: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    load_store_pair(0xA880_0000, rt, rt2, rn, imm9, true)
+}
+
+fn load_store_pair(
+    base: u32,
+    rt: u8,
+    rt2: u8,
+    rn: u8,
+    offset: i16,
+    nonzero: bool,
+) -> Option<[u8; 4]> {
+    let scaled = offset % 8 == 0 && offset >= -512 && offset <= 504;
+    if rt > 31 || rt2 > 31 || rn > 31 || !scaled || (nonzero && offset == 0) {
+        return None;
+    }
+    let imm7 = ((offset / 8) as u32) & 0x7F;
+    let word = base | (imm7 << 15) | ((rt2 as u32) << 10) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+// Ordering, barriers and a no-op.
+
+/// Encodes `LDAR Xt, [Xn]`, an acquire load of 64 bits.
+pub fn ldar_x(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 {
+        return None;
+    }
+    Some((0xC8DF_FC00 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `STLR Xt, [Xn]`, a release store of 64 bits.
+pub fn stlr_x(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 {
+        return None;
+    }
+    Some((0xC89F_FC00 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `DSB SY`.
+pub fn dsb_sy() -> [u8; 4] {
+    0xD503_309Fu32.to_le_bytes()
+}
+
+/// Encodes `DMB SY`.
+pub fn dmb_sy() -> [u8; 4] {
+    0xD503_30BFu32.to_le_bytes()
+}
+
+/// Encodes `ISB SY`.
+pub fn isb_sy() -> [u8; 4] {
+    0xD503_3FDFu32.to_le_bytes()
+}
+
+/// Encodes `NOP`.
+pub fn nop() -> [u8; 4] {
+    0xD503_201Fu32.to_le_bytes()
+}
+
+// PC-relative addresses.
+
+/// Encodes `ADR Xd, label`; `byte_offset` is relative to this instruction and
+/// must fit in 21 signed bits.
+pub fn adr_x(rd: u8, byte_offset: i32) -> Option<[u8; 4]> {
+    pc_relative_x(0x1000_0000, rd, byte_offset)
+}
+
+/// Encodes `ADRP Xd, label`, the page of `PC + byte_offset`. The offset must be
+/// a multiple of 4096 within -2^32..=2^32 - 4096.
+pub fn adrp_x(rd: u8, byte_offset: i64) -> Option<[u8; 4]> {
+    if byte_offset % 4096 != 0 {
+        return None;
+    }
+    let pages = byte_offset / 4096;
+    if pages < -(1i64 << 20) || pages >= (1i64 << 20) {
+        return None;
+    }
+    pc_relative_x(0x9000_0000, rd, pages as i32)
+}
+
+fn pc_relative_x(base: u32, rd: u8, imm21: i32) -> Option<[u8; 4]> {
+    if rd > 31 || imm21 < -(1 << 20) || imm21 >= (1 << 20) {
+        return None;
+    }
+    let imm = (imm21 as u32) & 0x1F_FFFF;
+    Some((base | ((imm & 3) << 29) | ((imm >> 2) << 5) | rd as u32).to_le_bytes())
+}
+
+// Add and subtract with an extended register operand.
+
+/// The extend options of the extended register forms: zero- and sign-extends
+/// of a byte, halfword or word, and `UXTX`/`SXTX`, which use the whole register.
+pub const EXT_UXTB: u8 = 0b000;
+
+pub const EXT_UXTH: u8 = 0b001;
+
+pub const EXT_UXTW: u8 = 0b010;
+
+pub const EXT_UXTX: u8 = 0b011;
+
+pub const EXT_SXTB: u8 = 0b100;
+
+pub const EXT_SXTH: u8 = 0b101;
+
+pub const EXT_SXTW: u8 = 0b110;
+
+pub const EXT_SXTX: u8 = 0b111;
+
+/// Encodes `ADD Xd, Xn/SP, Wm/Xm, <extend>{, LSL #amount}`.
+pub fn add_x_ext(rd: u8, rn: u8, rm: u8, extend: u8, amount: u8) -> Option<[u8; 4]> {
+    add_sub_ext_x(0x8B20_0000, rd, rn, rm, extend, amount)
+}
+
+/// Encodes `ADDS Xd, Xn/SP, Wm/Xm, <extend>{, LSL #amount}`, setting NZCV.
+pub fn adds_x_ext(rd: u8, rn: u8, rm: u8, extend: u8, amount: u8) -> Option<[u8; 4]> {
+    add_sub_ext_x(0xAB20_0000, rd, rn, rm, extend, amount)
+}
+
+/// Encodes `SUB Xd, Xn/SP, Wm/Xm, <extend>{, LSL #amount}`.
+pub fn sub_x_ext(rd: u8, rn: u8, rm: u8, extend: u8, amount: u8) -> Option<[u8; 4]> {
+    add_sub_ext_x(0xCB20_0000, rd, rn, rm, extend, amount)
+}
+
+/// Encodes `SUBS Xd, Xn/SP, Wm/Xm, <extend>{, LSL #amount}`, setting NZCV.
+pub fn subs_x_ext(rd: u8, rn: u8, rm: u8, extend: u8, amount: u8) -> Option<[u8; 4]> {
+    add_sub_ext_x(0xEB20_0000, rd, rn, rm, extend, amount)
+}
+
+/// Encodes `CMP Xn/SP, Wm/Xm, <extend>{, LSL #amount}`, setting NZCV.
+pub fn cmp_x_ext(rn: u8, rm: u8, extend: u8, amount: u8) -> Option<[u8; 4]> {
+    subs_x_ext(31, rn, rm, extend, amount)
+}
+
+/// Encodes `SXTW Xd, Wm`, a sign extension of a word; `UXTW` is the zero one.
+pub fn sxtw_x(rd: u8, rm: u8) -> Option<[u8; 4]> {
+    add_x_ext(rd, 31, rm, EXT_SXTW, 0)
+}
+
+/// Encodes `UXTW Xd, Wm`.
+pub fn uxtw_x(rd: u8, rm: u8) -> Option<[u8; 4]> {
+    add_x_ext(rd, 31, rm, EXT_UXTW, 0)
+}
+
+fn add_sub_ext_x(base: u32, rd: u8, rn: u8, rm: u8, extend: u8, amount: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || extend > 7 || amount > 4 {
+        return None;
+    }
+    let word = base
+        | ((rm as u32) << 16)
+        | ((extend as u32) << 13)
+        | ((amount as u32) << 10)
+        | ((rn as u32) << 5)
+        | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// The inverted-operand logical operations, shifted register.
+
+/// Encodes `ORN Xd, Xn, Xm, <shift> #amount`, `Xn | ~Xm`.
+pub fn orn_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0xAA20_0000, rd, rn, rm, shift, amount)
+}
+
+/// Encodes `BIC Xd, Xn, Xm, <shift> #amount`, `Xn & ~Xm`.
+pub fn bic_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0x8A20_0000, rd, rn, rm, shift, amount)
+}
+
+/// Encodes `EON Xd, Xn, Xm, <shift> #amount`, `Xn ^ ~Xm`.
+pub fn eon_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0xCA20_0000, rd, rn, rm, shift, amount)
+}
+
+/// Encodes `BICS Xd, Xn, Xm, <shift> #amount`, setting NZCV.
+pub fn bics_x(rd: u8, rn: u8, rm: u8, shift: u8, amount: u8) -> Option<[u8; 4]> {
+    logical_shift_x(0xEA20_0000, rd, rn, rm, shift, amount)
+}
+
+// Logical operations with a bitmask immediate.
+
+/// The `N`, `immr` and `imms` fields of a 64-bit logical immediate, or `None`
+/// when `mask` is not a run of ones repeated at some size and rotation.
+pub fn bitmask_fields(mask: u64) -> Option<(u8, u8, u8)> {
+    for size in [2u64, 4, 8, 16, 32, 64] {
+        for run in 1..size {
+            let ones = (1u64 << run) - 1;
+            for rotate in 0..size {
+                let low = if size == 64 { u64::MAX } else { (1u64 << size) - 1 };
+                let pattern = if rotate == 0 {
+                    ones
+                } else {
+                    ((ones >> rotate) | (ones << (size - rotate))) & low
+                };
+                let mut full = pattern;
+                let mut width = size;
+                while width < 64 {
+                    full |= full << width;
+                    width *= 2;
+                }
+                if full == mask {
+                    // `len` is log2 of the element size. `imms` has ones above
+                    // bit `len`, a zero at bit `len`, and `run - 1` in the low
+                    // `len` bits, so that `N : NOT(imms)` has its highest set
+                    // bit at `len`. For the 64-bit element `N` is 1 and `imms`
+                    // is `run - 1`.
+                    let len = size.trailing_zeros();
+                    let n = if size == 64 { 1u8 } else { 0u8 };
+                    let above = 0x3Fu8 & !((1u8 << (len + 1)) - 1);
+                    return Some((n, rotate as u8, above | (run as u8 - 1)));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Encodes `AND Xd, Xn/SP, #mask`; `mask` must be a bitmask immediate.
+pub fn and_x_imm(rd: u8, rn: u8, mask: u64) -> Option<[u8; 4]> {
+    logical_imm_x(0x9200_0000, rd, rn, mask)
+}
+
+/// Encodes `ORR Xd, Xn/SP, #mask`; with Xn = XZR this is `MOV Xd, #mask`.
+pub fn orr_x_imm(rd: u8, rn: u8, mask: u64) -> Option<[u8; 4]> {
+    logical_imm_x(0xB200_0000, rd, rn, mask)
+}
+
+/// Encodes `EOR Xd, Xn/SP, #mask`.
+pub fn eor_x_imm(rd: u8, rn: u8, mask: u64) -> Option<[u8; 4]> {
+    logical_imm_x(0xD200_0000, rd, rn, mask)
+}
+
+/// Encodes `ANDS Xd, Xn/SP, #mask`, setting NZCV; with Xd = XZR this is `TST`.
+pub fn ands_x_imm(rd: u8, rn: u8, mask: u64) -> Option<[u8; 4]> {
+    logical_imm_x(0xF200_0000, rd, rn, mask)
+}
+
+fn logical_imm_x(base: u32, rd: u8, rn: u8, mask: u64) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    let (n, immr, imms) = bitmask_fields(mask)?;
+    let word = base
+        | ((n as u32) << 22)
+        | ((immr as u32) << 16)
+        | ((imms as u32) << 10)
+        | ((rn as u32) << 5)
+        | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// Long multiplies, whose 64-bit result comes from 32-bit operands.
+
+/// Encodes `SMADDL Xd, Wn, Wm, Xa`, Xd = Xa + Wn * Wm, signed.
+pub fn smaddl_x(rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    long_multiply_x(0x9B20_0000, rd, rn, rm, ra)
+}
+
+/// Encodes `SMSUBL Xd, Wn, Wm, Xa`, Xd = Xa - Wn * Wm, signed.
+pub fn smsubl_x(rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    long_multiply_x(0x9B20_8000, rd, rn, rm, ra)
+}
+
+/// Encodes `UMADDL Xd, Wn, Wm, Xa`, unsigned.
+pub fn umaddl_x(rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    long_multiply_x(0x9BA0_0000, rd, rn, rm, ra)
+}
+
+/// Encodes `UMSUBL Xd, Wn, Wm, Xa`, unsigned.
+pub fn umsubl_x(rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    long_multiply_x(0x9BA0_8000, rd, rn, rm, ra)
+}
+
+/// Encodes `SMULL Xd, Wn, Wm`, which is `SMADDL` with Xa = XZR.
+pub fn smull_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    long_multiply_x(0x9B20_0000, rd, rn, rm, 31)
+}
+
+/// Encodes `UMULL Xd, Wn, Wm`, which is `UMADDL` with Xa = XZR.
+pub fn umull_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    long_multiply_x(0x9BA0_0000, rd, rn, rm, 31)
+}
+
+fn long_multiply_x(base: u32, rd: u8, rn: u8, rm: u8, ra: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || ra > 31 {
+        return None;
+    }
+    let word = base | ((rm as u32) << 16) | ((ra as u32) << 10) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `SMULH Xd, Xn, Xm`, the high 64 bits of a signed product.
+pub fn smulh_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    high_multiply_x(0x9B40_7C00, rd, rn, rm)
+}
+
+/// Encodes `UMULH Xd, Xn, Xm`, the high 64 bits of an unsigned product.
+pub fn umulh_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    high_multiply_x(0x9BC0_7C00, rd, rn, rm)
+}
+
+fn high_multiply_x(base: u32, rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((base | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+// Unscaled-offset loads and stores.
+
+/// Encodes `LDUR Xt, [Xn/SP, #imm]`, any offset in -256..=255.
+pub fn ldur_x(rt: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    unscaled_x(0xF840_0000, rt, rn, imm9)
+}
+
+/// Encodes `STUR Xt, [Xn/SP, #imm]`, any offset in -256..=255.
+pub fn stur_x(rt: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    unscaled_x(0xF800_0000, rt, rn, imm9)
+}
+
+fn unscaled_x(base: u32, rt: u8, rn: u8, imm9: i16) -> Option<[u8; 4]> {
+    if rt > 31 || rn > 31 || imm9 < -256 || imm9 > 255 {
+        return None;
+    }
+    Some((base | (((imm9 as u32) & 0x1FF) << 12) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LDR Xt, label`, a PC-relative literal load; the offset is in
+/// 32-bit instructions and must fit in 19 signed bits.
+pub fn ldr_x_literal(rt: u8, offset: i32) -> Option<[u8; 4]> {
+    if rt > 31 || offset < -262_144 || offset > 262_143 {
+        return None;
+    }
+    Some((0x5800_0000 | ((offset as u32 & 0x07_FFFF) << 5) | rt as u32).to_le_bytes())
+}
+
+// Conditional comparison.
+
+/// Encodes `CCMP Xn, Xm, #nzcv, cond`: compare when `cond` holds, else set NZCV to `nzcv`.
+pub fn ccmp_x(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    if rn > 31 || rm > 31 || nzcv > 15 || cond > 15 {
+        return None;
+    }
+    let word = 0xFA40_0000 | ((rm as u32) << 16) | ((cond as u32) << 12) | ((rn as u32) << 4)
+        | nzcv as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `CCMP Xn, #imm5, #nzcv, cond`.
+pub fn ccmp_x_imm(rn: u8, imm5: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    if rn > 31 || imm5 > 31 || nzcv > 15 || cond > 15 {
+        return None;
+    }
+    let word = 0xFA40_0800 | ((imm5 as u32) << 16) | ((cond as u32) << 12) | ((rn as u32) << 4)
+        | nzcv as u32;
+    Some(word.to_le_bytes())
+}
+
+// Atomic read-modify-writes of the LSE extension, 64-bit.
+//
+// Each returns the old value in `Rt`. `acquire` and `release` add the
+// corresponding ordering; both give the "al" forms.
+
+fn atomic_lse_x(
+    base: u32,
+    rs: u8,
+    rn: u8,
+    rt: u8,
+    acquire: bool,
+    release: bool,
+) -> Option<[u8; 4]> {
+    if rs > 31 || rn > 31 || rt > 31 {
+        return None;
+    }
+    let a = if acquire { 1u32 << 23 } else { 0 };
+    let r = if release { 1u32 << 22 } else { 0 };
+    let word = base | a | r | ((rs as u32) << 16) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `LDADD Xs, Xt, [Xn/SP]`: `Xt` gets the old value, the memory gets
+/// old + `Xs`.
+pub fn ldadd_x(rs: u8, rn: u8, rt: u8, acquire: bool, release: bool) -> Option<[u8; 4]> {
+    atomic_lse_x(0xF820_0000, rs, rn, rt, acquire, release)
+}
+
+/// Encodes `LDCLR Xs, Xt, [Xn/SP]`: the memory gets old & ~Xs.
+pub fn ldclr_x(rs: u8, rn: u8, rt: u8, acquire: bool, release: bool) -> Option<[u8; 4]> {
+    atomic_lse_x(0xF820_1000, rs, rn, rt, acquire, release)
+}
+
+/// Encodes `LDEOR Xs, Xt, [Xn/SP]`: the memory gets old ^ Xs.
+pub fn ldeor_x(rs: u8, rn: u8, rt: u8, acquire: bool, release: bool) -> Option<[u8; 4]> {
+    atomic_lse_x(0xF820_2000, rs, rn, rt, acquire, release)
+}
+
+/// Encodes `LDSET Xs, Xt, [Xn/SP]`: the memory gets old | Xs.
+pub fn ldset_x(rs: u8, rn: u8, rt: u8, acquire: bool, release: bool) -> Option<[u8; 4]> {
+    atomic_lse_x(0xF820_3000, rs, rn, rt, acquire, release)
+}
+
+/// Encodes `SWP Xs, Xt, [Xn/SP]`: the memory gets `Xs`, `Xt` the old value.
+pub fn swp_x(rs: u8, rn: u8, rt: u8, acquire: bool, release: bool) -> Option<[u8; 4]> {
+    atomic_lse_x(0xF820_8000, rs, rn, rt, acquire, release)
+}
+
+/// Encodes `CAS Xs, Xt, [Xn/SP]`: the memory gets `Xs` when it holds `Xt`;
+/// `Xt` always gets the old value.
+pub fn cas_x(rs: u8, rn: u8, rt: u8, acquire: bool, release: bool) -> Option<[u8; 4]> {
+    if rs > 31 || rn > 31 || rt > 31 {
+        return None;
+    }
+    let a = if acquire { 1u32 << 22 } else { 0 };
+    let l = if release { 1u32 << 15 } else { 0 };
+    let word = 0xC8A0_7C00 | a | l | ((rs as u32) << 16) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+// A prefetch with an unsigned offset; `op` is the prefetch operation.
+
+/// Encodes `PRFM op, [Xn/SP, #byte_offset]`; the offset is a multiple of 8 up
+/// to 32760 and `op` is 0..=31 (`PLDL1KEEP` is 0).
+pub fn prfm_uimm(op: u8, rn: u8, byte_offset: u16) -> Option<[u8; 4]> {
+    if op > 31 || rn > 31 || byte_offset % 8 != 0 || byte_offset > 32_760 {
+        return None;
+    }
+    let word = 0xF980_0000 | (((byte_offset / 8) as u32) << 10) | ((rn as u32) << 5) | op as u32;
+    Some(word.to_le_bytes())
+}
+
+// Accesses to a system register, in the `op0 2 or 3` space.
+
+fn system_reg_x(l: u32, op0: u8, op1: u8, crn: u8, crm: u8, op2: u8, rt: u8) -> Option<[u8; 4]> {
+    if op0 < 1 || op0 > 3 || op1 > 7 || crn > 15 || crm > 15 || op2 > 7 || rt > 31 {
+        return None;
+    }
+    let word = 0xD500_0000
+        | (l << 21)
+        | ((op0 as u32) << 19)
+        | ((op1 as u32) << 16)
+        | ((crn as u32) << 12)
+        | ((crm as u32) << 8)
+        | ((op2 as u32) << 5)
+        | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `MRS Xt, S<op0>_<op1>_C<crn>_C<crm>_<op2>`, a system register read.
+pub fn mrs_x(op0: u8, op1: u8, crn: u8, crm: u8, op2: u8, rt: u8) -> Option<[u8; 4]> {
+    system_reg_x(1, op0, op1, crn, crm, op2, rt)
+}
+
+/// Encodes `MSR S<op0>_<op1>_C<crn>_C<crm>_<op2>, Xt`, a system register write.
+pub fn msr_x(op0: u8, op1: u8, crn: u8, crm: u8, op2: u8, rt: u8) -> Option<[u8; 4]> {
+    system_reg_x(0, op0, op1, crn, crm, op2, rt)
+}
+
+/// Encodes `MRS Xt, TPIDR_EL0`, the thread pointer that a runtime keeps.
+pub fn mrs_tpidr_el0(rt: u8) -> Option<[u8; 4]> {
+    mrs_x(3, 3, 13, 0, 2, rt)
+}
+
+/// Encodes `MSR TPIDR_EL0, Xt`.
+pub fn msr_tpidr_el0(rt: u8) -> Option<[u8; 4]> {
+    msr_x(3, 3, 13, 0, 2, rt)
 }

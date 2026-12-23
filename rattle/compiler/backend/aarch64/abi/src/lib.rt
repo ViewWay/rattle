@@ -1,0 +1,191 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! AAPCS64 register assignments and stack alignment for the first scalar
+//! code-generation slice, and the rules that differ per operating system
+//! (`platforms`). Not yet modelled: argument classification beyond integer
+//! scalars and composites by size, floating-point argument placement, and
+//! full function-call lowering.
+//!
+//! Checked against the ARM AAPCS64 specification (ARM-software/abi-aa,
+//! `aapcs64/aapcs64.rst`) on 2026-12-22: "The first eight registers, r0-r7,
+//! are used to pass argument values into a subroutine and to return result
+//! values from a function", and "SP mod 16 = 0. The stack must be quad-word
+//! aligned." The stack slots of later arguments follow the same text: "The
+//! next stacked argument address (NSAA) is set to the current stack-pointer
+//! value (SP)", and each stacked argument "is rounded up to the nearest
+//! multiple of 8 bytes".
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+/// The operating system whose ABI rules apply. Linux follows AAPCS64 as it
+/// stands; macOS and Windows change the rules listed below.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Linux,
+    Macos,
+    Windows,
+}
+
+/// How the anonymous arguments of a variadic function reach the callee.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Variadic {
+    /// As named arguments: in X0-X7 and V0-V7 while they last, then on the
+    /// stack (AAPCS64: a non-variadic routine is one that takes no optional
+    /// arguments).
+    RegistersThenStack,
+    /// In X0-X7 while they last, then on the stack; V registers are never
+    /// used and composites get no special treatment (Windows).
+    IntegerRegistersThenStack,
+    /// Always on the stack, in 8-byte slots; `va_list` is a `char *` (Apple).
+    StackOnly,
+}
+
+/// The register that carries the address of a large indirect result.
+pub const INDIRECT_RESULT_REGISTER: u8 = 8;
+
+/// The platform register, reserved on Windows (it holds the TEB) and on
+/// Apple platforms, and used only "if needed" under AAPCS64.
+pub const PLATFORM_REGISTER: u8 = 18;
+
+/// The first and last X registers that are callee-saved as scratch (X19-X28).
+pub const FIRST_CALLEE_SAVED: u8 = 19;
+
+pub const LAST_CALLEE_SAVED: u8 = 28;
+
+/// The frame-pointer register, X29, which is callee-saved on every platform.
+pub const FRAME_POINTER_REGISTER: u8 = 29;
+
+/// The link register, X30.
+pub const LINK_REGISTER: u8 = 30;
+
+/// The V registers that carry floating-point and vector arguments, V0-V7.
+pub const FLOAT_ARGUMENT_REGISTERS: u8 = 8;
+
+/// The V registers whose low 64 bits are callee-saved, V8-V15.
+pub const FIRST_CALLEE_SAVED_FLOAT: u8 = 8;
+
+pub const LAST_CALLEE_SAVED_FLOAT: u8 = 15;
+
+/// The largest composite type that travels in registers instead of by
+/// reference: "a Composite Type that is larger than 16 bytes" is copied and
+/// replaced by a pointer.
+pub const COMPOSITE_IN_REGISTERS_MAX: usize = 16;
+
+/// Whether `register` keeps its value across a call: X19 to X29 on every
+/// platform (X29 is the frame pointer). X30 keeps the return address.
+pub fn callee_saved(register: u8) -> bool {
+    register >= FIRST_CALLEE_SAVED && register <= FRAME_POINTER_REGISTER
+}
+
+/// Whether a composite of `bytes` is passed by reference: the caller copies
+/// it and passes the copy's address.
+pub fn composite_by_reference(bytes: usize) -> bool {
+    bytes > COMPOSITE_IN_REGISTERS_MAX
+}
+
+/// Whether the platform rounds a composite's size to a multiple of 8 bytes
+/// before placing it (AAPCS64 and Windows do; Apple packs stack arguments).
+pub fn rounds_composites_to_eight(platform: Platform) -> bool {
+    platform != Platform::Macos
+}
+
+/// A composite's size as passed, in bytes.
+pub fn passed_composite_size(bytes: usize, platform: Platform) -> usize {
+    if rounds_composites_to_eight(platform) {
+        (bytes + 7) / 8 * 8
+    } else {
+        bytes
+    }
+}
+
+/// The alignment of a stack argument: "the larger of 8 or the Natural
+/// Alignment of the argument's type".
+pub fn stack_argument_alignment(natural_alignment: usize) -> usize {
+    if natural_alignment > 8 {
+        natural_alignment
+    } else {
+        8
+    }
+}
+
+/// How `platform` passes the anonymous arguments of a variadic function.
+pub fn variadic_arguments(platform: Platform) -> Variadic {
+    match platform {
+        Platform::Linux => Variadic::RegistersThenStack,
+        Platform::Windows => Variadic::IntegerRegistersThenStack,
+        Platform::Macos => Variadic::StackOnly,
+    }
+}
+
+/// Whether a 16-byte argument must start in an even X register (AAPCS64 and
+/// Windows round NGRN to even; Apple allows an odd one).
+pub fn aligns_register_pairs(platform: Platform) -> bool {
+    platform != Platform::Macos
+}
+
+/// Whether the caller narrows or extends arguments under 32 bits. AAPCS64
+/// leaves it to the callee; Apple puts it on the caller.
+pub fn caller_extends_narrow_arguments(platform: Platform) -> bool {
+    platform == Platform::Macos
+}
+
+/// Whether X18 may not be used by ordinary code.
+pub fn reserves_platform_register(platform: Platform) -> bool {
+    platform != Platform::Linux
+}
+
+/// The bytes below SP that a signal handler or the kernel leaves alone.
+/// AAPCS64 defines none; Apple reserves 128, Windows 16 for patching.
+pub fn red_zone_bytes(platform: Platform) -> usize {
+    match platform {
+        Platform::Linux => 0,
+        Platform::Macos => 128,
+        Platform::Windows => 16,
+    }
+}
+
+/// The AAPCS64 X-register carrying an integer argument at `index`.
+///
+/// The first eight integer arguments use X0 through X7; later arguments use
+/// [`stack_integer_argument_offset`].
+pub fn integer_argument_register(index: u8) -> Option<u8> {
+    if index < 8 {
+        Some(index)
+    } else {
+        None
+    }
+}
+
+/// The AAPCS64 X-register carrying an integer result at `index`.
+///
+/// This scalar slice models the first integer result in X0 only.
+pub fn integer_result_register(index: u8) -> Option<u8> {
+    if index == 0 {
+        Some(0)
+    } else {
+        None
+    }
+}
+
+/// Rounds a requested stack allocation up to the AAPCS64 16-byte alignment.
+/// Returns `None` if the rounded size would exceed `u32::MAX`.
+pub fn aligned_stack_size(bytes: u32) -> Option<u32> {
+    let remainder = bytes % 16;
+    if remainder == 0 {
+        Some(bytes)
+    } else {
+        bytes.checked_add(16 - remainder)
+    }
+}
+
+/// The byte offset of a later scalar integer argument in its 8-byte stack slot.
+/// Argument indices 0 through 7 are in registers and return `None`; an offset
+/// that cannot fit in `u32` also returns `None`.
+pub fn stack_integer_argument_offset(index: u32) -> Option<u32> {
+    index.checked_sub(8)?.checked_mul(8)
+}

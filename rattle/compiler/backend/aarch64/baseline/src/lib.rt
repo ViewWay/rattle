@@ -1,0 +1,533 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! MIR to AArch64 machine code, in one pass, with no register allocation: the
+//! counterpart of `codegen/baseline` for x86-64, on a much smaller input.
+//!
+//! The input mirrors the shape of the compiler's MIR for the subset it
+//! covers, with the same variant and field names as `mir::{Operand, Rvalue,
+//! BinaryOp, UnaryOp, Statement}`: integer locals, constants, the integer
+//! binary and unary operators, assignment and a two-armed conditional. The
+//! real MIR is a proved structure that this unproved Rust-dialect crate cannot
+//! read yet; when that is bridged the generator below takes it unchanged.
+//!
+//! Every local is an 8-byte stack slot at `SP + 8 * index`. The parameters
+//! arrive in X0-X7 and are stored into their slots at entry; the result is
+//! local 0, loaded into X0 before the return. Operands are evaluated into X9
+//! and X10. The frame is a multiple of 16 bytes and must stay under 4096,
+//! which keeps every offset and the stack adjustment an unshifted immediate.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+use assembler::{Assembler, Label, RelativeOp};
+use inst::{
+    COND_VC, EXT_SXTB, EXT_SXTH, EXT_SXTW, EXT_UXTB,
+    EXT_UXTH, EXT_UXTW, add_x, add_x_ext, adds_x,
+    and_x, and_x_imm, asr_x, asrv_x, b_cond,
+    b_x, brk0, cbz_x, csinc_x, eor_x,
+    ldr_b_uimm, ldr_h_uimm, ldr_w_uimm, ldr_x_uimm, ldrsw_x,
+    lslv_x, lsrv_x, mov_x, movk_x, movz_x,
+    msub_x, mul_x, orn_x, orr_x, ret_x,
+    sdiv_x, smulh_x, str_b_uimm, str_h_uimm, str_w_uimm,
+    str_x_uimm, sub_x, subs_x, udiv_x,
+};
+use std::vec::Vec;
+
+/// A local variable's index.
+pub type Local = u32;
+
+/// The most locals a function may have: 510 slots are 4080 bytes, under 4096.
+pub const MAX_LOCALS: u32 = 510;
+
+/// The scratch registers every operand and result go through.
+pub const FIRST_TEMPORARY: u8 = 9;
+
+pub const SECOND_TEMPORARY: u8 = 10;
+
+/// A value read: a local's slot, or a 64-bit constant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operand {
+    Copy(Local),
+    Constant(u64),
+}
+
+/// The integer unary operators, named as `mir::UnaryOp`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOp {
+    Neg,
+    Not,
+}
+
+/// The integer binary operators, named as `mir::BinaryOp`; `LShr` is the
+/// logical shift that MIR writes `Shr` on an unsigned type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOp {
+    Add,
+    Sub,
+    Mul,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    LShr,
+    AShr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    /// Unsigned division; a zero divisor gives zero on AArch64.
+    UDiv,
+    /// Unsigned remainder, as `UDiv` then `MSUB`.
+    URem,
+    /// Signed division; a zero divisor gives zero on AArch64.
+    SDiv,
+    /// Signed remainder, as `SDiv` then `MSUB`.
+    SRem,
+}
+
+/// The operations of [`Rvalue::Checked`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckedOp {
+    Add,
+    Sub,
+    Mul,
+}
+
+/// The width a value is narrowed to, as `mir::Rvalue::TruncatingCast`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Width {
+    Bits8,
+    Bits16,
+    Bits32,
+}
+
+/// A computed value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rvalue {
+    Operand(Operand),
+    Unary(UnaryOp, Operand),
+    Binary(BinaryOp, Operand, Operand),
+    /// The address of a local's slot, as `mir::Rvalue::AddressOf` of a place.
+    AddressOf(Local),
+    /// The 64-bit word at an address, as `mir::Rvalue::Load` of a place.
+    Load(Operand),
+    /// The value's low `width` bits, zero-extended or, when `signed`, sign-
+    /// extended back to 64 bits: a truncating cast to an integer of that width.
+    Narrow(Width, bool, Operand),
+    /// `left <op> right`, trapping with `BRK #0` when it overflows, as the
+    /// checked leaf of `scalar` does: `ADDS`/`SUBS` test the V flag, `MUL`
+    /// compares the high half of `SMULH` with the low half's sign extension.
+    Checked(CheckedOp, Operand, Operand),
+    /// An address plus a number of bytes, wrapping: pointer arithmetic.
+    Offset(Operand, Operand),
+    /// The `width`-bit word at an address, for `width` 8, 16, 32 or 64,
+    /// zero- or sign-extended to 64 bits.
+    LoadSized(u32, bool, Operand),
+}
+
+/// One step of a body: an assignment, or a conditional on a local or constant
+/// that runs the first body when the value is nonzero and the second if not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Statement {
+    Assign(Local, Rvalue),
+    Cond(Operand, Vec<Statement>, Vec<Statement>),
+    /// Stores a 64-bit word through an address, as `mir::Statement::Store`.
+    Store(Operand, Operand),
+    /// Calls function number `index` of the program with up to eight
+    /// arguments and keeps its result in the local, as `mir::Statement::Call`.
+    Call(Local, u32, Vec<Operand>),
+    /// Runs the first arm whose value equals the operand, or the last body:
+    /// `mir::Statement::Switch` on an integer, as a chain of comparisons.
+    Switch(Operand, Vec<Arm>, Vec<Statement>),
+    /// Stores the low `width` bits of the value through an address, for
+    /// `width` 8, 16, 32 or 64.
+    StoreSized(u32, Operand, Operand),
+}
+
+/// One value of a `Switch` and the body that runs when the operand equals it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arm {
+    pub value: u64,
+    pub body: Vec<Statement>,
+}
+
+/// A function whose parameters are its first locals and whose result is local 0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Function {
+    pub params: u8,
+    pub locals: u32,
+    pub body: Vec<Statement>,
+}
+
+/// Functions laid out one after another; function 0 is the entry point and
+/// `Statement::Call` names the others by their index here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Program {
+    pub functions: Vec<Function>,
+}
+
+/// Why a function was not compiled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// More locals than [`MAX_LOCALS`].
+    FrameTooLarge,
+    /// More than eight parameters, or more parameters than locals.
+    TooManyParameters,
+    /// A memory access whose width is not 8, 16, 32 or 64.
+    NoSuchWidth,
+    /// A call with more than eight arguments.
+    TooManyArguments,
+    /// A call to a function the program does not have.
+    NoSuchFunction,
+}
+
+/// Compiles a program of functions to its bytes: the entry point first.
+pub fn compile_program(program: &Program) -> Result<Vec<u8>, Refusal> {
+    let mut pass = Pass {
+        a: Assembler::new(),
+        entry_points: Vec::new(),
+    };
+    for function in &program.functions {
+        if function.locals > MAX_LOCALS {
+            return Err(Refusal::FrameTooLarge);
+        }
+        if function.params > 8 || function.params as u32 > function.locals {
+            return Err(Refusal::TooManyParameters);
+        }
+        let entry = pass.a.new_label();
+        pass.entry_points.push(entry.label());
+        pass.a.bind(entry);
+        pass.locals = function.locals;
+        pass.prologue(function.params);
+        pass.block(&function.body)?;
+        pass.epilogue();
+    }
+    match pass.a.finish() {
+        Ok(bytes) => Ok(bytes),
+        Err(_) => Err(Refusal::FrameTooLarge),
+    }
+}
+
+/// Compiles one function, as a program whose entry point it is.
+pub fn compile(function: &Function) -> Result<Vec<u8>, Refusal> {
+    compile_program(&Program {
+        functions: Vec::from([function.clone()]),
+    })
+}
+
+/// Whether `width` is one of the memory widths: 8, 16, 32 or 64.
+pub fn sized(width: u32) -> bool {
+    width == 8 || width == 16 || width == 32 || width == 64
+}
+
+/// The frame of a function with `locals` slots and the link register's slot,
+/// rounded up to 16 bytes.
+pub fn frame_bytes(locals: u32) -> u32 {
+    (locals * 8 + 8 + 15) / 16 * 16
+}
+
+struct Pass {
+    a: Assembler,
+    locals: u32,
+    entry_points: Vec<Label>,
+}
+
+impl Pass {
+    fn word(&mut self, encoded: Option<[u8; 4]>) {
+        match encoded {
+            Some(word) => self.a.emit(word),
+            None => panic!("an encoder refused a value the pass checked"),
+        }
+    }
+
+    fn prologue(&mut self, params: u8) {
+        let frame = frame_bytes(self.locals);
+        // SUB SP, SP, #frame and ADD SP, SP, #frame: imm12 at bits 21..10.
+        let adjust = (frame as u32) << 10;
+        self.word(Some((0xD100_03FF | adjust).to_le_bytes()));
+        // The link register, so that this function may call others.
+        self.word(str_x_uimm(30, 31, (frame - 8) as u16));
+        for index in 0..params as u32 {
+            self.word(str_x_uimm(index as u8, 31, (index * 8) as u16));
+        }
+    }
+
+    fn epilogue(&mut self) {
+        let frame = frame_bytes(self.locals);
+        self.word(ldr_x_uimm(0, 31, 0));
+        self.word(ldr_x_uimm(30, 31, (frame - 8) as u16));
+        let adjust = (frame as u32) << 10;
+        self.word(Some((0x9100_03FF | adjust).to_le_bytes()));
+        self.word(ret_x(30));
+    }
+
+    fn block(&mut self, body: &[Statement]) -> Result<(), Refusal> {
+        for statement in body {
+            match statement {
+                Statement::Assign(local, rvalue) => {
+                    if let Rvalue::LoadSized(width, _, _) = rvalue {
+                        if !sized(*width) {
+                            return Err(Refusal::NoSuchWidth);
+                        }
+                    }
+                    self.rvalue(rvalue);
+                    self.word(str_x_uimm(FIRST_TEMPORARY, 31, (*local * 8) as u16));
+                }
+                Statement::Store(address, value) => {
+                    self.operand(*address);
+                    self.word(mov_x(11, FIRST_TEMPORARY));
+                    self.operand(*value);
+                    self.word(str_x_uimm(FIRST_TEMPORARY, 11, 0));
+                }
+                Statement::StoreSized(width, address, value) => {
+                    if !sized(*width) {
+                        return Err(Refusal::NoSuchWidth);
+                    }
+                    self.operand(*address);
+                    self.word(mov_x(11, FIRST_TEMPORARY));
+                    self.operand(*value);
+                    let store = match *width {
+                        8 => str_b_uimm(x9, 11, 0),
+                        16 => str_h_uimm(x9, 11, 0),
+                        32 => str_w_uimm(x9, 11, 0),
+                        _ => str_x_uimm(x9, 11, 0),
+                    };
+                    self.word(store);
+                }
+                Statement::Call(local, index, arguments) => {
+                    if arguments.len() > 8 {
+                        return Err(Refusal::TooManyArguments);
+                    }
+                    let entry = match self.entry_points.get(*index as usize) {
+                        Some(entry) => *entry,
+                        None => return Err(Refusal::NoSuchFunction),
+                    };
+                    for (position, argument) in arguments.iter().enumerate() {
+                        self.operand(*argument);
+                        self.word(mov_x(position as u8, FIRST_TEMPORARY));
+                    }
+                    self.a.jump(RelativeOp::BL, entry);
+                    self.word(str_x_uimm(0, 31, (*local * 8) as u16));
+                }
+                Statement::Switch(scrutinee, arms, otherwise) => {
+                    let end = self.a.new_label();
+                    for arm in arms {
+                        self.operand(*scrutinee);
+                        self.constant_into(SECOND_TEMPORARY, arm.value);
+                        self.compare();
+                        self.word(csinc_x(x9, 31, 31, 1)); // CSET X9, EQ
+                        let next = self.a.new_label();
+                        self.a.jump(RelativeOp::Cbz(x9), next.label());
+                        self.block(&arm.body)?;
+                        self.a.jump(RelativeOp::B, end.label());
+                        self.a.bind(next);
+                    }
+                    self.block(otherwise)?;
+                    self.a.bind(end);
+                }
+                Statement::Cond(condition, then_body, else_body) => {
+                    self.operand(*condition);
+                    let otherwise = self.a.new_label();
+                    let end = self.a.new_label();
+                    self.a.jump(RelativeOp::Cbz(FIRST_TEMPORARY), otherwise.label());
+                    self.block(then_body)?;
+                    self.a.jump(RelativeOp::B, end.label());
+                    self.a.bind(otherwise);
+                    self.block(else_body)?;
+                    self.a.bind(end);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn operand(&mut self, operand: Operand) {
+        match operand {
+            Operand::Copy(local) => {
+                self.word(ldr_x_uimm(FIRST_TEMPORARY, 31, (local * 8) as u16));
+            }
+            Operand::Constant(bits) => self.constant(bits),
+        }
+    }
+
+    /// X9 = `bits`, through [`Self::constant_into`].
+    fn constant(&mut self, bits: u64) {
+        self.constant_into(FIRST_TEMPORARY, bits);
+    }
+
+    /// `register` = `bits`: `MOVZ` on the first nonzero 16-bit lane, then
+    /// `MOVK` on each later nonzero lane; an all-zero value is one `MOVZ` of 0.
+    fn constant_into(&mut self, register: u8, bits: u64) {
+        let mut first = true;
+        for lane in 0..4u32 {
+            let piece = ((bits >> (16 * lane)) & 0xFFFF) as u16;
+            let last = lane == 3;
+            if piece == 0 && !(first && last) {
+                continue;
+            }
+            if first {
+                self.word(movz_x(register, lane as u8, piece));
+                first = false;
+            } else {
+                self.word(movk_x(register, lane as u8, piece));
+            }
+        }
+    }
+
+    /// CMP X9, X10, which is SUBS XZR, X9, X10.
+    fn compare(&mut self) {
+        let left = (SECOND_TEMPORARY as u32) << 16;
+        let compare = 0xEB00_001F | left | ((FIRST_TEMPORARY as u32) << 5);
+
+        self.word(Some(compare.to_le_bytes()));
+    }
+
+    /// X9 narrowed to `width` bits, then extended back: zero-extended, or
+    /// sign-extended when `signed`. The unsigned 32-bit case is a mask.
+    fn narrow(&mut self, width: Width, signed: bool) {
+        match (width, signed) {
+            (Width::Bits32, false) => self.word(and_x_imm(x9, x9, 0xFFFF_FFFF)),
+            (Width::Bits8, false) => self.word(add_x_ext(x9, 31, x9, EXT_UXTB, 0)),
+            (Width::Bits8, true) => self.word(add_x_ext(x9, 31, x9, EXT_SXTB, 0)),
+            (Width::Bits16, false) => self.word(add_x_ext(x9, 31, x9, EXT_UXTH, 0)),
+            (Width::Bits16, true) => self.word(add_x_ext(x9, 31, x9, EXT_SXTH, 0)),
+            (Width::Bits32, true) => self.word(add_x_ext(x9, 31, x9, EXT_SXTW, 0)),
+        }
+    }
+
+    fn rvalue(&mut self, rvalue: &Rvalue) {
+        let x9 = FIRST_TEMPORARY;
+        let x10 = SECOND_TEMPORARY;
+        match rvalue {
+            Rvalue::Operand(operand) => self.operand(*operand),
+            Rvalue::AddressOf(local) => {
+                // ADD X9, SP, #8 * local: register 31 is SP in the immediate form.
+                self.word(add_imm_x(x9, 31, (*local * 8) as u16));
+            }
+            Rvalue::Load(address) => {
+                self.operand(*address);
+                self.word(ldr_x_uimm(x9, x9, 0));
+            }
+            Rvalue::Narrow(width, signed, operand) => {
+                self.operand(*operand);
+                self.narrow(*width, *signed);
+            }
+            Rvalue::Offset(address, bytes) => {
+                self.operand(*address);
+                self.word(mov_x(11, x9));
+                self.operand(*bytes);
+                self.word(add_x(x9, 11, x9));
+            }
+            Rvalue::LoadSized(width, signed, address) => {
+                self.operand(*address);
+                match (*width, *signed) {
+                    (64, _) => self.word(ldr_x_uimm(x9, x9, 0)),
+                    (32, true) => self.word(ldrsw_x(x9, x9, 0)),
+                    (32, false) => self.word(ldr_w_uimm(9, 9, 0)),
+                    (8, false) => {
+                        self.word(ldr_b_uimm(9, 9, 0));
+                        self.narrow(Width::Bits8, false)
+                    }
+                    (8, true) => {
+                        self.word(ldr_b_uimm(9, 9, 0));
+                        self.narrow(Width::Bits8, true)
+                    }
+                    (16, false) => {
+                        self.word(ldr_h_uimm(9, 9, 0));
+                        self.narrow(Width::Bits16, false)
+                    }
+                    (16, true) => {
+                        self.word(ldr_h_uimm(9, 9, 0));
+                        self.narrow(Width::Bits16, true)
+                    }
+                    _ => panic!("not a width"),
+                }
+            }
+            Rvalue::Checked(op, left, right) => {
+                self.operand(*left);
+                self.word(mov_x(x10, x9));
+                self.operand(*right);
+                match op {
+                    CheckedOp::Add => {
+                        self.word(adds_x(x9, x9, x10));
+                        self.word(b_cond(1, COND_VC)); // no overflow: skip the trap
+                    }
+                    CheckedOp::Sub => {
+                        self.word(subs_x(x9, x9, x10));
+                        self.word(b_cond(1, COND_VC));
+                    }
+                    CheckedOp::Mul => {
+                        self.word(smulh_x(11, x9, x10));
+                        self.word(mul_x(12, x9, x10));
+                        self.word(asr_x(13, 12, 63));
+                        let compare = 0xEB00_001F | ((13u32) << 16) | ((11u32) << 5);
+                        self.word(Some(compare.to_le_bytes())); // CMP X11, X13
+                        self.word(b_cond(1, 0)); // EQ: the high half is the sign extension
+                    }
+                }
+                self.word(brk0());
+                if *op == CheckedOp::Mul {
+                    self.word(mov_x(x9, 12));
+                }
+            }
+            Rvalue::Unary(op, operand) => {
+                self.operand(*operand);
+                match op {
+                    UnaryOp::Neg => self.word(sub_x(x9, 31, x9)),
+                    UnaryOp::Not => self.word(orn_x(x9, 31, x9, 0, 0)),
+                }
+            }
+            Rvalue::Binary(op, left, right) => {
+                self.operand(*left);
+                self.word(mov_x(x10, x9));
+                self.operand(*right);
+                let arithmetic = match op {
+                    BinaryOp::Add => Some(add_x(x9, x9, x10)),
+                    BinaryOp::Sub => Some(sub_x(x9, x9, x10)),
+                    BinaryOp::Mul => Some(mul_x(x9, x9, x10)),
+                    BinaryOp::BitAnd => Some(and_x(x9, x9, x10)),
+                    BinaryOp::BitOr => Some(orr_x(x9, x9, x10)),
+                    BinaryOp::BitXor => Some(eor_x(x9, x9, x10)),
+                    BinaryOp::Shl => Some(lslv_x(x9, x9, x10)),
+                    BinaryOp::LShr => Some(lsrv_x(x9, x9, x10)),
+                    BinaryOp::AShr => Some(asrv_x(x9, x9, x10)),
+                    BinaryOp::UDiv => Some(udiv_x(x9, x9, x10)),
+                    BinaryOp::SDiv => Some(sdiv_x(x9, x9, x10)),
+                    _ => None,
+                };
+                if let Some(word) = arithmetic {
+                    self.word(Some(word));
+                    return;
+                }
+                if *op == BinaryOp::URem || *op == BinaryOp::SRem {
+                    // X11 = X9 / X10, then X9 = X9 - X11 * X10.
+                    if *op == BinaryOp::URem {
+                        self.word(udiv_x(11, x9, x10));
+                    } else {
+                        self.word(sdiv_x(11, x9, x10));
+                    }
+                    self.word(msub_x(x9, 11, x10, x9));
+                    return;
+                }
+                self.compare();
+                // CSET is CSINC Xd, XZR, XZR with the condition inverted.
+                let inverted = match op {
+                    BinaryOp::Eq => 1,
+                    BinaryOp::Ne => 0,
+                    BinaryOp::Lt => 10,
+                    BinaryOp::Le => 12,
+                    BinaryOp::Gt => 11,
+                    BinaryOp::Ge => 9,
+                    _ => panic!("not a comparison"),
+                };
+                self.word(csinc_x(x9, 31, 31, inverted));
+            }
+        }
+    }
+}

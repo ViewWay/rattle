@@ -1,0 +1,47 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! End-to-end byte vector for the first scalar AArch64 function slice.
+
+use super::{
+    encode_u64_add_leaf, encode_u64_add_leaf_trapping_on_signed_overflow, encode_u64_sub_leaf,
+    encode_u64_sub_leaf_trapping_on_signed_overflow,
+};
+
+#[test]
+fn encodes_u64_add_leaf_using_aapcs64_registers() {
+    assert_eq!(
+        encode_u64_add_leaf(),
+        Some([0x00, 0x00, 0x01, 0x8B, 0xC0, 0x03, 0x5F, 0xD6])
+    );
+}
+
+#[test]
+fn encodes_u64_sub_leaf_using_aapcs64_registers() {
+    assert_eq!(
+        encode_u64_sub_leaf(),
+        Some([0x00, 0x00, 0x01, 0xCB, 0xC0, 0x03, 0x5F, 0xD6])
+    );
+}
+
+#[test]
+fn encodes_add_leaf_that_traps_on_signed_overflow() {
+    assert_eq!(
+        encode_u64_add_leaf_trapping_on_signed_overflow(),
+        Some([
+            0x00, 0x00, 0x01, 0xAB, 0x27, 0x00, 0x00, 0x54, 0x00, 0x00, 0x20, 0xD4, 0xC0, 0x03,
+            0x5F, 0xD6,
+        ])
+    );
+}
+
+#[test]
+fn encodes_sub_leaf_that_traps_on_signed_overflow() {
+    assert_eq!(
+        encode_u64_sub_leaf_trapping_on_signed_overflow(),
+        Some([
+            0x00, 0x00, 0x01, 0xEB, 0x27, 0x00, 0x00, 0x54, 0x00, 0x00, 0x20, 0xD4, 0xC0, 0x03,
+            0x5F, 0xD6,
+        ])
+    );
+}

@@ -1,0 +1,108 @@
+use super::{Assembler, AssembleError, Label, RelativeOp};
+use inst::{nop, ret_x, COND_VS};
+
+fn bytes(words: &[[u8; 4]]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for word in words {
+        for byte in word {
+            out.push(*byte);
+        }
+    }
+    out
+}
+
+#[test]
+fn resolves_backward_and_forward_branches() {
+    let mut a = Assembler::new();
+    let start = a.label_here();
+    assert_eq!(start, Label { index: 0 });
+    a.emit(nop());
+    assert_eq!(a.position(), 1);
+    let end = a.new_label();
+    let end_label = end.label();
+    assert_eq!(end_label, Label { index: 1 });
+    a.jump(RelativeOp::Cond(COND_VS), end_label);
+    a.jump(RelativeOp::B, start);
+    a.bind(end);
+    assert_eq!(a.position(), 3);
+    assert_eq!(
+        a.finish(),
+        Ok(bytes(&[
+            [0x1F, 0x20, 0x03, 0xD5],
+            [0x46, 0x00, 0x00, 0x54],
+            [0xFE, 0xFF, 0xFF, 0x17],
+        ]))
+    );
+}
+
+#[test]
+fn resolves_literals_and_pc_relative_addresses() {
+    let mut a = Assembler::new();
+    let data = a.new_label();
+    let data_label = data.label();
+    a.jump(RelativeOp::Literal(0), data_label);
+    a.jump(RelativeOp::Adr(1), data_label);
+    a.emit(ret_x(30));
+    a.bind(data);
+    a.emit(nop());
+    assert_eq!(
+        a.finish(),
+        Ok(bytes(&[
+            [0x60, 0x00, 0x00, 0x58],
+            [0x41, 0x00, 0x00, 0x10],
+            [0xE0, 0x03, 0x5F, 0xD6],
+            [0x1F, 0x20, 0x03, 0xD5],
+        ]))
+    );
+}
+
+#[test]
+fn resolves_a_page_relative_address_one_page_ahead() {
+    let mut a = Assembler::new();
+    let page = a.new_label();
+    let page_label = page.label();
+    a.jump(RelativeOp::Adrp(2), page_label);
+    for _ in 0..1023 {
+        a.emit(nop());
+    }
+    a.bind(page);
+    assert_eq!(a.position(), 1024);
+    let code = match a.finish() {
+        Ok(code) => code,
+        Err(_) => panic!("one page is in range"),
+    };
+    assert_eq!(code.len(), 4096);
+    assert_eq!(&code[..4], &[0x02, 0x00, 0x00, 0xB0][..]);
+}
+
+#[test]
+fn reports_a_branch_that_is_too_far_and_a_label_that_is_unbound() {
+    let mut a = Assembler::new();
+    let far = a.new_label();
+    let far_label = far.label();
+    a.jump(RelativeOp::Tbz(4, 0), far_label);
+    for _ in 0..8192 {
+        a.emit(nop());
+    }
+    a.bind(far);
+    assert_eq!(
+        a.finish(),
+        Err(AssembleError::TooLarge {
+            op: RelativeOp::Tbz(4, 0),
+            label: far_label,
+        })
+    );
+
+    let mut a = Assembler::new();
+    let never = a.new_label();
+    a.jump(RelativeOp::B, never.label());
+    assert_eq!(
+        a.finish(),
+        Err(AssembleError::Unbound {
+            label: never.label(),
+        })
+    );
+    a.clear();
+    assert_eq!(a.position(), 0);
+    assert_eq!(a.finish(), Ok(Vec::new()));
+}

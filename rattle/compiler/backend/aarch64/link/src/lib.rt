@@ -1,0 +1,461 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Links AArch64 code into a static ELF64 executable for Linux: an ELF
+//! header, one `PT_LOAD` program header, then the code, which starts at the
+//! file's entry address. The segment is read-and-execute and holds the
+//! headers too, so the file is the image. There are no sections, no
+//! relocations and no data segment; `runtime::hello_start` needs none.
+//!
+//! The layout follows the System V ABI's "ELF-64 Object File Format" and the
+//! Linux `elf(5)` manual; 183 is the "AArch64" entry of the machine list.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+use runtime::{hello_macos};
+use std::vec::Vec;
+
+/// The size of a Mach-O 64-bit header.
+pub const MACHO_HEADER_BYTES: usize = 32;
+
+/// `LC_SEGMENT_64` with no sections: its own size.
+pub const MACHO_SEGMENT_BYTES: usize = 72;
+
+/// `LC_UNIXTHREAD` for the AArch64 thread state: the command, then 68 words.
+pub const MACHO_THREAD_BYTES: usize = 288;
+
+/// The virtual address of the image, which is also the file's first byte.
+pub const MACHO_LOAD_ADDRESS: u64 = 0x1_0000_0000;
+
+/// `CPU_TYPE_ARM64`.
+pub const CPU_TYPE_ARM64: i32 = 0x0100_000C;
+
+/// `MH_EXECUTE`.
+pub const MH_EXECUTE: u32 = 2;
+
+/// `MH_NOUNDEFS`: no undefined symbols, which holds with no symbols at all.
+pub const MH_NOUNDEFS: u32 = 1;
+
+/// `ARM64_THREAD_STATE64`, the flavor of the thread state in `LC_UNIXTHREAD`.
+pub const ARM64_THREAD_STATE64: u32 = 6;
+
+/// The words of the AArch64 thread state: x0-x28, FP, LR, SP, PC, then CPSR
+/// and flags as two 32-bit halves.
+pub const ARM64_THREAD_STATE_WORDS: u32 = 68;
+
+/// Where the program counter sits in the thread state, in 64-bit words:
+/// after x0-x28, FP, LR and SP.
+const THREAD_STATE_PC_WORD: usize = 32;
+
+/// The page the image is mapped in: 16 KiB, the page size of Apple silicon.
+pub const MACHO_PAGE: u64 = 0x4000;
+
+/// The size of the headers of a `macho_executable`, which is also where the
+/// code starts in the file and the entry point's offset.
+pub fn macho_code_offset() -> usize {
+    MACHO_HEADER_BYTES + MACHO_SEGMENT_BYTES + MACHO_THREAD_BYTES
+}
+
+/// A Mach-O 64 executable for macOS on AArch64, with no sections, no symbols
+/// and no dynamic linker: a header, one `__TEXT` segment that holds the whole
+/// file, and a `LC_UNIXTHREAD` whose program counter is the first code byte.
+/// The kernel starts such a program itself; the file is padded to one page.
+pub fn macho_executable(code: &[u8]) -> Vec<u8> {
+    let code_offset = macho_code_offset();
+    let filesz = (code_offset + code.len()) as u64;
+    let vmsize = (filesz + MACHO_PAGE - 1) / MACHO_PAGE * MACHO_PAGE;
+    let mut out = Vec::new();
+    push_u32(&mut out, 0xFEED_FACF); // magic
+    push_i32(&mut out, CPU_TYPE_ARM64);
+    push_i32(&mut out, 0); // cpusubtype
+    push_u32(&mut out, MH_EXECUTE);
+    push_u32(&mut out, 2); // ncmds
+    push_u32(&mut out, (MACHO_SEGMENT_BYTES + MACHO_THREAD_BYTES) as u32);
+    push_u32(&mut out, MH_NOUNDEFS);
+    push_u32(&mut out, 0); // reserved
+    push_u32(&mut out, 0x19); // LC_SEGMENT_64
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__TEXT");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS);
+    push_u64(&mut out, vmsize);
+    push_u64(&mut out, 0); // fileoff
+    push_u64(&mut out, filesz);
+    push_u32(&mut out, 5); // maxprot: read and execute
+    push_u32(&mut out, 5); // initprot
+    push_u32(&mut out, 0); // nsects
+    push_u32(&mut out, 0); // flags
+    push_u32(&mut out, 0x5); // LC_UNIXTHREAD
+    push_u32(&mut out, MACHO_THREAD_BYTES as u32);
+    push_u32(&mut out, ARM64_THREAD_STATE64);
+    push_u32(&mut out, ARM64_THREAD_STATE_WORDS);
+    // The state: x0-x28, FP, LR and SP as zero, then the program counter,
+    // then CPSR and the flags as zero. The kernel gives the thread its stack.
+    for _ in 0..THREAD_STATE_PC_WORD {
+        push_u64(&mut out, 0);
+    }
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + code_offset as u64);
+    push_u32(&mut out, 0); // cpsr
+    push_u32(&mut out, 0); // flags
+    for byte in code {
+        out.push(*byte);
+    }
+    while (out.len() as u64) < vmsize {
+        out.push(0);
+    }
+    out
+}
+
+fn push_i32(out: &mut Vec<u8>, value: i32) {
+    push_u32(out, value as u32);
+}
+
+/// A load command's name field: the bytes, then zeros to 16.
+fn push_name(out: &mut Vec<u8>, name: &[u8; 6]) {
+    for byte in name {
+        out.push(*byte);
+    }
+    for _ in name.len()..16 {
+        out.push(0);
+    }
+}
+
+/// The size of an ELF64 file header.
+pub const ELF_HEADER_BYTES: usize = 64;
+
+/// The size of an ELF64 program header.
+pub const PROGRAM_HEADER_BYTES: usize = 56;
+
+/// The virtual address of the image, the first byte of the file header.
+pub const LOAD_ADDRESS: u64 = 0x10000;
+
+/// The machine number of AArch64 in the ELF header.
+pub const EM_AARCH64: u16 = 183;
+
+/// `PT_LOAD`: a segment the loader maps.
+pub const PT_LOAD: u32 = 1;
+
+/// `PF_R | PF_X`: read and execute, no write.
+pub const PF_READ_EXECUTE: u32 = 5;
+
+/// The entry address of a file built from `code` bytes: the first code byte.
+pub fn entry_address(code_bytes: usize) -> u64 {
+    LOAD_ADDRESS + (ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES) as u64 + code_bytes as u64
+}
+
+/// A static ELF64 executable whose entry is the first byte of `code`.
+pub fn executable(code: &[u8]) -> Vec<u8> {
+    let filesz = (ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES + code.len()) as u64;
+    let mut out = Vec::new();
+    // e_ident: magic, 64-bit, little-endian, version 1, no OS ABI.
+    out.push(0x7F);
+    out.push(b'E');
+    out.push(b'L');
+    out.push(b'F');
+    out.push(2);
+    out.push(1);
+    out.push(1);
+    out.push(0);
+    out.push(0);
+    for _ in 0..7 {
+        out.push(0);
+    }
+    push_u16(&mut out, 2); // e_type: ET_EXEC
+    push_u16(&mut out, EM_AARCH64);
+    push_u32(&mut out, 1); // e_version
+    push_u64(&mut out, entry_address(0));
+    push_u64(&mut out, ELF_HEADER_BYTES as u64); // e_phoff
+    push_u64(&mut out, 0); // e_shoff: no sections
+    push_u32(&mut out, 0); // e_flags
+    push_u16(&mut out, ELF_HEADER_BYTES as u16);
+    push_u16(&mut out, PROGRAM_HEADER_BYTES as u16);
+    push_u16(&mut out, 1); // e_phnum
+    push_u16(&mut out, 0); // e_shentsize
+    push_u16(&mut out, 0); // e_shnum
+    push_u16(&mut out, 0); // e_shstrndx
+    push_u32(&mut out, PT_LOAD);
+    push_u32(&mut out, PF_READ_EXECUTE);
+    push_u64(&mut out, 0); // p_offset: the segment starts at the file header
+    push_u64(&mut out, LOAD_ADDRESS);
+    push_u64(&mut out, LOAD_ADDRESS);
+    push_u64(&mut out, filesz);
+    push_u64(&mut out, filesz);
+    push_u64(&mut out, 0x10000); // p_align: the largest AArch64 page size
+    for byte in code {
+        out.push(*byte);
+    }
+    out
+}
+
+/// The bytes of `code` placed after the headers of an `executable` built from it.
+pub fn code_offset() -> usize {
+    ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES
+}
+
+fn push_u16(out: &mut Vec<u8>, value: u16) {
+    out.push((value & 0xFF) as u8);
+    out.push((value >> 8) as u8);
+}
+
+fn push_u32(out: &mut Vec<u8>, value: u32) {
+    for shift in [0, 8, 16, 24] {
+        out.push(((value >> shift) & 0xFF) as u8);
+    }
+}
+
+fn push_u64(out: &mut Vec<u8>, value: u64) {
+    for shift in [0, 8, 16, 24, 32, 40, 48, 56] {
+        out.push(((value >> shift) & 0xFF) as u8);
+    }
+}
+
+// A PE32+ executable for Windows on AArch64.
+
+/// The image base of a `pe_executable`, which the loader honours because the
+/// image has no relocations and no dynamic base.
+pub const PE_IMAGE_BASE: u64 = 0x1_4000_0000;
+
+/// The RVA of the one section, and its alignment.
+pub const PE_SECTION_RVA: u32 = 0x1000;
+
+/// The file alignment: headers and section data start at multiples of it.
+pub const PE_FILE_ALIGNMENT: usize = 0x200;
+
+/// `IMAGE_FILE_MACHINE_ARM64`.
+pub const PE_MACHINE_ARM64: u16 = 0xAA64;
+
+/// `IMAGE_SUBSYSTEM_WINDOWS_CUI`: a console program.
+pub const PE_SUBSYSTEM_CUI: u16 = 3;
+
+/// The size of the headers of a `pe_executable`.
+pub const PE_HEADER_BYTES: usize = 64 + 4 + 20 + 240 + 40;
+
+/// The bytes of one import: the two-byte hint, the name and its terminator.
+fn import_entry(name: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.push(0);
+    out.push(0);
+    for byte in name {
+        out.push(*byte);
+    }
+    out.push(0);
+    if out.len() % 2 == 1 {
+        out.push(0);
+    }
+    out
+}
+
+/// A PE32+ executable with one section that holds `block`, whose import
+/// address table is at `iat_offset`: the writer fills the table and appends
+/// the import lookup table, the names and the import directory after it.
+/// The entry point is the first byte of `block`.
+pub fn pe_executable(block: &[u8], iat_offset: usize, dll: &[u8], names: &[&[u8]]) -> Vec<u8> {
+    let mut data = Vec::new();
+    for byte in block {
+        data.push(*byte);
+    }
+    let count = names.len();
+    let lookup_offset = data.len();
+    for _ in 0..count + 1 {
+        push_u64(&mut data, 0);
+    }
+    let mut name_rvas = Vec::new();
+    for name in names {
+        name_rvas.push(PE_SECTION_RVA + data.len() as u32);
+        let entry = import_entry(name);
+        for byte in &entry {
+            data.push(*byte);
+        }
+    }
+    let dll_rva = PE_SECTION_RVA + data.len() as u32;
+    for byte in dll {
+        data.push(*byte);
+    }
+    data.push(0);
+    if data.len() % 2 == 1 {
+        data.push(0);
+    }
+    let directory_offset = data.len();
+    for _ in 0..40 {
+        data.push(0);
+    }
+    let lookup_rva = PE_SECTION_RVA + lookup_offset as u32;
+    let iat_rva = PE_SECTION_RVA + iat_offset as u32;
+    for (index, rva) in name_rvas.iter().enumerate() {
+        write_u64(&mut data, lookup_offset + 8 * index, *rva as u64);
+        write_u64(&mut data, iat_offset + 8 * index, *rva as u64);
+    }
+    write_u32(&mut data, directory_offset, lookup_rva);
+    write_u32(&mut data, directory_offset + 12, dll_rva);
+    write_u32(&mut data, directory_offset + 16, iat_rva);
+
+    let raw_size = (data.len() + PE_FILE_ALIGNMENT - 1) / PE_FILE_ALIGNMENT * PE_FILE_ALIGNMENT;
+    let size_of_image = (PE_SECTION_RVA as usize + data.len() + 0xFFF) / 0x1000 * 0x1000;
+    let mut out = Vec::new();
+    for byte in [0x4D, 0x5A] {
+        out.push(byte);
+    }
+    for _ in 0..58 {
+        out.push(0);
+    }
+    push_u32(&mut out, 64);
+    for byte in [0x50, 0x45, 0x00, 0x00] {
+        out.push(byte);
+    }
+    push_u16(&mut out, PE_MACHINE_ARM64);
+    push_u16(&mut out, 1);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, 240);
+    push_u16(&mut out, 0x0022);
+    push_u16(&mut out, 0x20B);
+    out.push(14);
+    out.push(0);
+    push_u32(&mut out, raw_size as u32);
+    push_u32(&mut out, data.len() as u32);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, PE_SECTION_RVA);
+    push_u32(&mut out, PE_SECTION_RVA);
+    push_u64(&mut out, PE_IMAGE_BASE);
+    push_u32(&mut out, 0x1000);
+    push_u32(&mut out, PE_FILE_ALIGNMENT as u32);
+    push_u16(&mut out, 6);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 6);
+    push_u16(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, size_of_image as u32);
+    push_u32(&mut out, PE_FILE_ALIGNMENT as u32);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, PE_SUBSYSTEM_CUI);
+    push_u16(&mut out, 0);
+    push_u64(&mut out, 0x100000);
+    push_u64(&mut out, 0x1000);
+    push_u64(&mut out, 0x100000);
+    push_u64(&mut out, 0x1000);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 16);
+    for index in 0..16 {
+        if index == 1 {
+            push_u32(&mut out, PE_SECTION_RVA + directory_offset as u32);
+            push_u32(&mut out, 40);
+        } else if index == 12 {
+            push_u32(&mut out, iat_rva);
+            push_u32(&mut out, (8 * count) as u32);
+        } else {
+            push_u32(&mut out, 0);
+            push_u32(&mut out, 0);
+        }
+    }
+    for byte in [0x2E, 0x74, 0x65, 0x78, 0x74] {
+        out.push(byte);
+    }
+    for _ in 0..3 {
+        out.push(0);
+    }
+    push_u32(&mut out, data.len() as u32);
+    push_u32(&mut out, PE_SECTION_RVA);
+    push_u32(&mut out, raw_size as u32);
+    push_u32(&mut out, PE_FILE_ALIGNMENT as u32);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 0);
+    push_u32(&mut out, 0x6000_0020);
+    while out.len() < PE_FILE_ALIGNMENT {
+        out.push(0);
+    }
+    for byte in &data {
+        out.push(*byte);
+    }
+    while out.len() < PE_FILE_ALIGNMENT + raw_size {
+        out.push(0);
+    }
+    out
+}
+
+fn write_u32(out: &mut [u8], at: usize, value: u32) {
+    for (shift, slot) in [0u32, 8, 16, 24].iter().zip(0..4) {
+        out[at + slot] = ((value >> shift) & 0xFF) as u8;
+    }
+}
+
+fn write_u64(out: &mut [u8], at: usize, value: u64) {
+    for (shift, slot) in [0u64, 8, 16, 24, 32, 40, 48, 56].iter().zip(0..8) {
+        out[at + slot] = ((value >> shift) & 0xFF) as u8;
+    }
+}
+
+// Executables around a compiled program.
+
+/// The bytes before a program's own code in the executables below: the call,
+/// the exit number and the trap.
+pub const TRAMPOLINE_BYTES: usize = 12;
+
+/// The instructions that start a process for `program`, a program of
+/// `baseline` whose first function returns its result in X0: `BL` calls the
+/// function, which returns here, and the process exits with the result. On
+/// Linux the exit is `exit_group`, through X8 and `SVC #0`.
+pub fn linux_trampoline() -> Vec<u8> {
+    let mut out = Vec::new();
+    for word in [bl_x(3).unwrap(), movz_x(8, 0, SYS_EXIT_GROUP).unwrap(), svc0()] {
+        for byte in word {
+            out.push(byte);
+        }
+    }
+    out
+}
+
+/// The same start for macOS, where the exit number goes through X16 and the
+/// trap is `SVC #0x80`.
+pub fn macos_trampoline() -> Vec<u8> {
+    let mut out = Vec::new();
+    for word in [bl_x(3).unwrap(), movz_x(16, 0, 1).unwrap(), svc_0x80()] {
+        for byte in word {
+            out.push(byte);
+        }
+    }
+    out
+}
+
+fn with_trampoline(trampoline: Vec<u8>, program: &[u8]) -> Vec<u8> {
+    let mut code = trampoline;
+    for byte in program {
+        code.push(*byte);
+    }
+    code
+}
+
+/// A Linux executable whose exit status is the result of `program`.
+pub fn linux_program_executable(program: &[u8]) -> Vec<u8> {
+    executable(&with_trampoline(linux_trampoline(), program))
+}
+
+/// A macOS executable whose exit status is the result of `program`.
+pub fn macos_program_executable(program: &[u8]) -> Vec<u8> {
+    macho_executable(&with_trampoline(macos_trampoline(), program))
+}
+
+/// The program the tests wrap: one function whose result is 6 * 7.
+pub fn forty_two() -> Result<Vec<u8>, baseline::Refusal> {
+    compile_program(&Program {
+        functions: Vec::from([Function {
+            params: 0,
+            locals: 2,
+            body: Vec::from([baseline::Statement::Assign(
+                0,
+                baseline::Rvalue::Binary(
+                    baseline::BinaryOp::Mul,
+                    baseline::Operand::Constant(6),
+                    baseline::Operand::Constant(7),
+                ),
+            )]),
+        }]),
+    })
+}

@@ -1,0 +1,202 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Turns AArch64 instructions and labels into code.
+//!
+//! An `Assembler` collects 32-bit instructions. Each is either the bytes of an
+//! `inst` encoder, appended with `emit`, or a reference to a label, appended
+//! with `jump`. `finish` resolves every reference through the same encoders,
+//! so an offset that does not fit is reported and never truncated.
+//!
+//! The names follow `x86/assembler`: `new_label`, `label_here`, `bind`,
+//! `finish`. The x86 assembler is proved; this one is not.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+use inst::{
+    adr_x, adrp_x, b_cond, b_x, bl_x, cbnz_x, cbz_x, ldr_x_literal, tbz_x, tbnz_x,
+};
+use std::vec::Vec;
+
+/// A place in the code, bound with `bind` or made with `label_here`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Label {
+    pub index: u32,
+}
+
+/// A label made with `new_label` that is not yet placed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unbound {
+    label: Label,
+}
+
+impl Unbound {
+    /// The label that `bind` will place.
+    pub fn label(&self) -> Label {
+        self.label
+    }
+}
+
+/// The instructions that refer to a label. `cond` is 0..=15 as in `inst`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelativeOp {
+    B,
+    BL,
+    Cond(u8),
+    Cbz(u8),
+    Cbnz(u8),
+    Tbz(u8, u8),
+    Tbnz(u8, u8),
+    Adr(u8),
+    Adrp(u8),
+    Literal(u8),
+}
+
+/// Why `finish` could not produce code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssembleError {
+    /// The label is farther than the instruction's offset field reaches.
+    TooLarge { op: RelativeOp, label: Label },
+    /// Nothing has placed the label.
+    Unbound { label: Label },
+}
+
+/// A reference, awaiting the position of its label.
+struct Reference {
+    at: u32,
+    op: RelativeOp,
+    label: Label,
+}
+
+pub struct Assembler {
+    words: Vec<[u8; 4]>,
+    labels: Vec<Option<u32>>,
+    references: Vec<Reference>,
+}
+
+impl Assembler {
+    pub fn new() -> Assembler {
+        Assembler {
+            words: Vec::new(),
+            labels: Vec::new(),
+            references: Vec::new(),
+        }
+    }
+
+    /// The number of instructions so far, which is also where the next one goes.
+    pub fn position(&self) -> u32 {
+        self.words.len() as u32
+    }
+
+    /// Appends the bytes of an `inst` encoder.
+    pub fn emit(&mut self, word: [u8; 4]) {
+        self.words.push(word);
+    }
+
+    /// Appends a reference to `label`, resolved in `finish`.
+    pub fn jump(&mut self, op: RelativeOp, label: Label) {
+        self.references.push(Reference {
+            at: self.position(),
+            op,
+            label,
+        });
+        self.words.push([0, 0, 0, 0]);
+    }
+
+    /// Makes a label to place later with `bind`.
+    pub fn new_label(&mut self) -> Unbound {
+        self.labels.push(None);
+        Unbound {
+            label: Label {
+                index: (self.labels.len() - 1) as u32,
+            },
+        }
+    }
+
+    /// Places a new label at the next instruction.
+    pub fn label_here(&mut self) -> Label {
+        let unbound = self.new_label();
+        let label = unbound.label();
+        self.bind(unbound);
+        label
+    }
+
+    /// Places `unbound` at the next instruction.
+    pub fn bind(&mut self, unbound: Unbound) {
+        self.labels[unbound.label().index as usize] = Some(self.position());
+    }
+
+    /// Forgets the instructions, labels and references.
+    pub fn clear(&mut self) {
+        self.words.clear();
+        self.labels.clear();
+        self.references.clear();
+    }
+
+    /// Resolves every reference, or says which one it could not.
+    pub fn finish(&self) -> Result<Vec<u8>, AssembleError> {
+        let mut words = Vec::new();
+        for word in &self.words {
+            words.push(*word);
+        }
+        for reference in &self.references {
+            let target = match self.labels[reference.label.index as usize] {
+                Some(position) => position,
+                None => return Err(AssembleError::Unbound {
+                    label: reference.label,
+                }),
+            };
+            let offset = target as i64 - reference.at as i64;
+            match resolve(reference.op, offset) {
+                Some(word) => words[reference.at as usize] = word,
+                None => {
+                    return Err(AssembleError::TooLarge {
+                        op: reference.op,
+                        label: reference.label,
+                    })
+                }
+            }
+        }
+        let mut bytes = Vec::new();
+        for word in &words {
+            for byte in word {
+                bytes.push(*byte);
+            }
+        }
+        Ok(bytes)
+    }
+}
+
+/// The instruction for a reference whose label is `offset` instructions away.
+/// `None` when the offset does not fit the instruction's field.
+fn resolve(op: RelativeOp, offset: i64) -> Option<[u8; 4]> {
+    // Every field is narrower than 32 bits, so a wider offset never fits.
+    if offset < -2_147_483_648 || offset > 2_147_483_647 {
+        return None;
+    }
+    let instructions = offset as i32;
+    match op {
+        RelativeOp::B => b_x(instructions),
+        RelativeOp::BL => bl_x(instructions),
+        RelativeOp::Cond(cond) => b_cond(instructions, cond),
+        RelativeOp::Cbz(rt) => cbz_x(rt, instructions),
+        RelativeOp::Cbnz(rt) => cbnz_x(rt, instructions),
+        RelativeOp::Tbz(rt, bit) => tbz_x(rt, bit, instructions),
+        RelativeOp::Tbnz(rt, bit) => tbnz_x(rt, bit, instructions),
+        // `ADR` takes bytes: its 21-bit field is 2^18 instructions, so the
+        // check comes before the cast, and nothing is ever truncated.
+        RelativeOp::Adr(rd) => {
+            if offset < -262_144 || offset > 262_143 {
+                return None;
+            }
+            adr_x(rd, (offset * 4) as i32)
+        }
+        // `ADRP` takes pages, which stay in i64.
+        RelativeOp::Adrp(rd) => adrp_x(rd, offset * 4096),
+        RelativeOp::Literal(rt) => ldr_x_literal(rt, instructions),
+    }
+}

@@ -44,7 +44,14 @@ case "$phase" in
     bazel test --jobs=2 --define checked=off --test_output=all \
       //compiler/resolve/tests:resolve_tests_run \
       //compiler/driver/tests:driver_tests_run \
-      //compiler/backend/aarch64/inst:inst_run
+      //compiler/backend/aarch64/inst:inst_run \
+      //compiler/backend/aarch64/abi:abi_run \
+      //compiler/backend/aarch64/scalar:scalar_run \
+      //compiler/backend/aarch64/sys:sys_run \
+      //compiler/backend/aarch64/assembler:assembler_run \
+      //compiler/backend/aarch64/runtime:runtime_run \
+      //compiler/backend/aarch64/link:link_run \
+      //compiler/backend/aarch64/baseline:baseline_run
     ;;
   *) echo "Unknown bootstrap phase: $phase" >&2; exit 2 ;;
 esac

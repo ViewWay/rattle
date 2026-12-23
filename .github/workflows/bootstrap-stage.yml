@@ -87,5 +87,6 @@ jobs:
             ci-logs/
             rattle/bazel-testlogs/compiler/resolve/tests/**/test.log
             rattle/bazel-testlogs/compiler/driver/tests/**/test.log
+            rattle/bazel-testlogs/compiler/backend/aarch64/**/test.log
           if-no-files-found: warn
           retention-days: 7

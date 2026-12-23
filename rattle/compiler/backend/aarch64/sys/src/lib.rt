@@ -1,0 +1,103 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Linux's system calls on AArch64, which uses the asm-generic number table
+//! unchanged. The names and `u16` type mirror `backend/runtime/src/linux.rt`
+//! for x86-64; the numbers differ. This is a table and a call convention, not
+//! a syscall lowering or a runtime.
+//!
+//! The numbers were checked line by line against `include/uapi/asm-generic/unistd.h`
+//! in torvalds/linux on 2026-12-22 (`__NR_mmap` resolves to `__NR3264_mmap`,
+//! 222 on 64-bit). `SIGNAL_SET_BYTES` was checked against
+//! `arch/arm64/include/uapi/asm/signal.h`, which includes
+//! `include/uapi/asm-generic/signal.h`: 64 signals in one 64-bit word. `SVC #0`
+//! was checked against QEMU's decode tree (`target/arm/tcg/a64.decode`) the
+//! same day; the number register against `arch/arm64/kernel/syscall.c`, which
+//! passes `regs->regs[8]` as the syscall number; and the argument registers
+//! X0-X5 and the result in X0 against `arch/arm64/include/asm/syscall.h`
+//! (`syscall_get_arguments` reads `orig_x0` and `regs[1..5]`, and
+//! `syscall_set_return_value` writes `regs[0]`).
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+pub const SYS_READ: u16 = 63;
+
+pub const SYS_WRITE: u16 = 64;
+
+pub const SYS_OPENAT: u16 = 56;
+
+pub const SYS_CLOSE: u16 = 57;
+
+pub const SYS_RT_SIGACTION: u16 = 134;
+
+pub const SYS_RT_SIGPROCMASK: u16 = 135;
+
+pub const SYS_SCHED_YIELD: u16 = 124;
+
+pub const SYS_BRK: u16 = 214;
+
+pub const SYS_MMAP: u16 = 222;
+
+pub const SYS_MUNMAP: u16 = 215;
+
+pub const SYS_MPROTECT: u16 = 226;
+
+pub const SYS_MREMAP: u16 = 216;
+
+pub const SYS_MADVISE: u16 = 233;
+
+pub const SYS_CLONE: u16 = 220;
+
+pub const SYS_EXECVE: u16 = 221;
+
+pub const SYS_EXIT: u16 = 93;
+
+pub const SYS_EXIT_GROUP: u16 = 94;
+
+pub const SYS_GETPID: u16 = 172;
+
+pub const SYS_GETTID: u16 = 178;
+
+pub const SYS_TGKILL: u16 = 131;
+
+pub const SYS_GETRLIMIT: u16 = 163;
+
+pub const SYS_SYSINFO: u16 = 179;
+
+pub const SYS_FUTEX: u16 = 98;
+
+pub const SYS_CLOCK_GETTIME: u16 = 113;
+
+pub const SYS_PWRITEV2: u16 = 287;
+
+pub const SYS_GETRANDOM: u16 = 278;
+
+/// A `sigset_t` is one 64-bit word: 64 signals, 64 bits per word.
+pub const SIGNAL_SET_BYTES: i32 = 8;
+
+/// The register that carries the syscall number for `SVC #0`.
+pub const NUMBER_REGISTER: u8 = 8;
+
+/// The register that receives the syscall's result.
+pub const RESULT_REGISTER: u8 = 0;
+
+/// The `X` register carrying the syscall argument at `index`. AArch64 passes
+/// up to six arguments in X0 through X5; there is no register for a later one.
+pub fn argument_register(index: u8) -> Option<u8> {
+    if index < 6 {
+        Some(index)
+    } else {
+        None
+    }
+}
+
+/// Encodes `SVC #0`, the supervisor call that traps into the kernel, as
+/// little-endian instruction bytes. It leaves every register alone except the
+/// result register.
+pub fn svc0() -> [u8; 4] {
+    0xD400_0001u32.to_le_bytes()
+}

@@ -1,0 +1,97 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A fixed-width first function slice, composed from the AAPCS64 scalar
+//! register map and the isolated AArch64 instruction encodings.
+//! This is not a MIR-to-machine-code backend or an ELF object writer.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[cfg(test)]
+mod tests;
+
+use abi::{integer_argument_register, integer_result_register};
+use inst::{add_x, adds_x, b_cond, brk0, ret_x, sub_x, subs_x, COND_VC};
+
+/// Encodes wrapping addition of two `u64` values as a
+/// leaf-function body using the AAPCS64 X0/X1 arguments and X0 result.
+///
+/// Arithmetic wraps modulo 2^64; this body does not implement checked overflow
+/// or a panic path for the Rattle `+` operator.
+///
+/// The result is `ADD X0, X0, X1; RET X30`, with each instruction in the
+/// architectural little-endian byte order. `None` is propagated if a required
+/// ABI register or instruction encoding is unavailable.
+pub fn encode_u64_add_leaf() -> Option<[u8; 8]> {
+    let rd = integer_result_register(0)?;
+    let rn = integer_argument_register(0)?;
+    let rm = integer_argument_register(1)?;
+    let add = add_x(rd, rn, rm)?;
+    let ret = ret_x(30)?;
+    Some([
+        add[0], add[1], add[2], add[3],
+        ret[0], ret[1], ret[2], ret[3],
+    ])
+}
+
+/// Encodes wrapping subtraction of two `u64` values as a
+/// leaf-function body using the AAPCS64 X0/X1 arguments and X0 result.
+///
+/// Arithmetic wraps modulo 2^64; this body does not implement checked overflow
+/// or a panic path for the Rattle `-` operator.
+///
+/// The result is `SUB X0, X0, X1; RET X30`, with each instruction in the
+/// architectural little-endian byte order. `None` is propagated if a required
+/// ABI register or instruction encoding is unavailable.
+pub fn encode_u64_sub_leaf() -> Option<[u8; 8]> {
+    let rd = integer_result_register(0)?;
+    let rn = integer_argument_register(0)?;
+    let rm = integer_argument_register(1)?;
+    let sub = sub_x(rd, rn, rm)?;
+    let ret = ret_x(30)?;
+    Some([
+        sub[0], sub[1], sub[2], sub[3],
+        ret[0], ret[1], ret[2], ret[3],
+    ])
+}
+
+/// Encodes `u64` addition that traps on signed overflow as a leaf-function
+/// body: `ADDS X0, X0, X1; B.VC +1; BRK #0; RET X30`.
+///
+/// The trap is `BRK #0`, which Linux turns into SIGTRAP; it stands in for
+/// Rattle's panic path until the backend has one. Only the signed-overflow
+/// flag is checked, so an unsigned carry still wraps. `None` is propagated if
+/// a required ABI register or instruction encoding is unavailable.
+pub fn encode_u64_add_leaf_trapping_on_signed_overflow() -> Option<[u8; 16]> {
+    let add = adds_x(
+        integer_result_register(0)?,
+        integer_argument_register(0)?,
+        integer_argument_register(1)?,
+    )?;
+    checked_leaf_tail(add)
+}
+
+/// Encodes `u64` subtraction that traps on signed overflow, as
+/// `SUBS X0, X0, X1; B.VC +1; BRK #0; RET X30`; see
+/// [`encode_u64_add_leaf_trapping_on_signed_overflow`].
+pub fn encode_u64_sub_leaf_trapping_on_signed_overflow() -> Option<[u8; 16]> {
+    let sub = subs_x(
+        integer_result_register(0)?,
+        integer_argument_register(0)?,
+        integer_argument_register(1)?,
+    )?;
+    checked_leaf_tail(sub)
+}
+
+fn checked_leaf_tail(first: [u8; 4]) -> Option<[u8; 16]> {
+    let skip = b_cond(1, COND_VC)?;
+    let trap = brk0();
+    let ret = ret_x(30)?;
+    Some([
+        first[0], first[1], first[2], first[3],
+        skip[0], skip[1], skip[2], skip[3],
+        trap[0], trap[1], trap[2], trap[3],
+        ret[0], ret[1], ret[2], ret[3],
+    ])
+}
