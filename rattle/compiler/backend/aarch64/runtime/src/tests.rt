@@ -2,7 +2,8 @@ use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_mmap_anonymous_leaf,
-    darwin_write_leaf, exit_leaf,
+    darwin_close_leaf, darwin_open_leaf, darwin_read_leaf,
+    darwin_write_gen_leaf, darwin_write_leaf, exit_leaf,
     close_leaf, clock_monotonic_leaf, exit_group_leaf, exit_thread_leaf,
     execve_leaf, futex_leaf,
     futex_wait_leaf, openat_leaf, read_leaf,
@@ -380,6 +381,32 @@ fn assembles_the_darwin_mmap_leaf() {
             [0x05, 0x00, 0x80, 0x92],
             [0x06, 0x00, 0x80, 0xD2],
             [0xB0, 0x18, 0x80, 0xD2],
+            [0x01, 0x10, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_darwin_file_io_quartet() {
+    // The BSD numbers the kernel stacks: read 3, write 4, open 5,
+    // close 6 — the general write joins the fixed-hello one.
+    assert_eq!(darwin_read_leaf(), Ok(bytes(&[
+            [0x70, 0x00, 0x80, 0xD2],
+            [0x01, 0x10, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(darwin_write_gen_leaf(), Ok(bytes(&[
+            [0x90, 0x00, 0x80, 0xD2],
+            [0x01, 0x10, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(darwin_close_leaf(), Ok(bytes(&[
+            [0xD0, 0x00, 0x80, 0xD2],
+            [0x01, 0x10, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(darwin_open_leaf(), Ok(bytes(&[
+            [0xB0, 0x00, 0x80, 0xD2],
             [0x01, 0x10, 0x00, 0xD4],
             [0xC0, 0x03, 0x5F, 0xD6],
         ])));

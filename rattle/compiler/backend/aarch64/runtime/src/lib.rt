@@ -434,6 +434,49 @@ pub fn darwin_mmap_anonymous_leaf() -> Result<Vec<u8>, AssembleError> {
     a.finish()
 }
 
+/// A Darwin leaf for `read(X0, X1, X2)` — BSD number 3 in X16.
+pub const DARWIN_SYS_READ: u16 = 3;
+
+pub fn darwin_read_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(16, 0, DARWIN_SYS_READ).unwrap());
+    a.emit(svc_0x80());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Darwin leaf for `write(X0, X1, X2)` — the general form of the
+/// fixed-hello `darwin_write_leaf`, BSD number 4.
+pub fn darwin_write_gen_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(16, 0, DARWIN_SYS_WRITE).unwrap());
+    a.emit(svc_0x80());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Darwin leaf for `close(X0)` — BSD number 6.
+pub const DARWIN_SYS_CLOSE: u16 = 6;
+
+pub fn darwin_close_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(16, 0, DARWIN_SYS_CLOSE).unwrap());
+    a.emit(svc_0x80());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Darwin leaf for `open(X0, X1, X2)` — BSD number 5.
+pub const DARWIN_SYS_OPEN: u16 = 5;
+
+pub fn darwin_open_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(16, 0, DARWIN_SYS_OPEN).unwrap());
+    a.emit(svc_0x80());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
 /// A Linux entry point: write `MESSAGE` to the standard output, then exit
 /// with status 0. The message follows the code, addressed relative to the PC.
 pub fn hello_start() -> Result<Vec<u8>, AssembleError> {
