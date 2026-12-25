@@ -5,7 +5,8 @@ use super::{
     futex_leaf, hello_macos, mmap_anonymous_leaf, raw_clone_leaf,
     thread_trampoline, tls_get_leaf, tls_set_leaf,
     signals_block_leaf,
-    hello_start, hello_windows_block, svc_0x80, syscall6,
+    auxv_page_size_leaf, hello_start, hello_windows_block, svc_0x80,
+    syscall6,
     write_leaf,
 };
 
@@ -217,5 +218,20 @@ fn assembles_the_thread_trampoline() {
             [0x20, 0x00, 0x3F, 0xD6],
             [0xC8, 0x0B, 0x80, 0xD2],
             [0x01, 0x00, 0x00, 0xD4],
+        ])));
+}
+
+#[test]
+fn assembles_the_auxv_page_size_scan() {
+    // The cursor walks the pairs, AT_NULL ends the scan, and the page
+    // size is the value beside the AT_PAGESZ key.
+    assert_eq!(auxv_page_size_leaf(), Ok(bytes(&[
+            [0xE2, 0x03, 0x00, 0xAA], // MOV X2, X0
+            [0x43, 0x84, 0x40, 0xF8], // LDR X3, [X2], #8
+            [0x43, 0x00, 0x00, 0xB4], // CBZ X3, done
+            [0x40, 0x84, 0x40, 0xF8], // LDR X0, [X2], #8
+            [0x7F, 0x18, 0x00, 0xD1], // CMP X3, #AT_PAGESZ
+            [0xC1, 0xFF, 0xFF, 0x54], // B.NE top
+            [0xC0, 0x03, 0x5F, 0xD6], // RET
         ])));
 }

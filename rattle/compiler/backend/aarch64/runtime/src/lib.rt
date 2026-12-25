@@ -16,7 +16,8 @@
 mod tests;
 
 use assembler::{Assembler, AssembleError, RelativeOp};
-use inst::{add_imm_x, blr_x, ldr_x_uimm, movn_x, mov_x, movz_x, mrs_tpidr_el0, msr_tpidr_el0, ret_x};
+use inst::{add_imm_x, blr_x, b_cond, cbz_x, ldr_x_post, ldr_x_uimm, movn_x,
+    mov_x, movz_x, mrs_tpidr_el0, msr_tpidr_el0, ret_x, sub_imm_x};
 use std::vec::Vec;
 use sys::{svc0, SYS_BRK, SYS_CLONE, SYS_EXIT_GROUP, SYS_FUTEX, SYS_MMAP, SYS_RT_SIGPROCMASK, SYS_WRITE};
 
@@ -207,6 +208,30 @@ pub fn thread_trampoline() -> Result<Vec<u8>, AssembleError> {
     a.emit(blr_x(1).unwrap());
     a.emit(movz_x(8, 0, SYS_EXIT_GROUP).unwrap());
     a.emit(svc0());
+    a.finish()
+}
+
+/// The `AT_PAGESZ` key of the auxiliary vector.
+pub const AT_PAGESZ: u64 = 6;
+
+/// Walks the auxiliary vector the caller points at in X0 — the stack
+/// base the kernel hands the entry — and leaves the page size in X0:
+/// pairs of (key, value), the scan stopping at `AT_NULL` (0). The one
+/// loop the image's tables need to answer "how big is a page" without
+/// the caller preparing anything but the pointer.
+pub fn auxv_page_size_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(mov_x(2, 0).unwrap()); // the cursor
+    let top = a.new_label();
+    a.bind(top);
+    a.emit(ldr_x_post(3, 2, 8).unwrap()); // the key; the cursor advances
+    let done = a.new_label();
+    a.jump(RelativeOp::Cbz(3), done.label()); // AT_NULL ends the scan
+    a.emit(ldr_x_post(0, 2, 8).unwrap()); // the value, maybe the page size
+    a.emit(sub_imm_x(31, 3, AT_PAGESZ as u16).unwrap()); // CMP X3, #AT_PAGESZ
+    a.jump(RelativeOp::Cond(1), top.label()); // NE: the next pair
+    a.bind(done);
+    a.emit(ret_x(30));
     a.finish()
 }
 
