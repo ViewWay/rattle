@@ -70,5 +70,5 @@ the message and exiting 0.
 ## Measuring
 
 `python3 tools/audit_runtime_leaves.py` (or the battery's ninth check)
-assembles all twenty-four leaves under `llvm-mc`; the count of words
+assembles all thirty-three leaves — Linux and Darwin — under `llvm-mc`; the count of words
 per leaf is the table above, so a drift shows as a word-count failure.

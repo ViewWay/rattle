@@ -67,6 +67,29 @@ if not leaf("exit_group", [movz(8, 94), "svc #0"], 3):
 total += 1
 if not leaf("exit_thread", [movz(8, 93), "svc #0"], 3):
     fails += 1
+
+# --- darwin leaves: the number rides X16 and the trap is SVC #0x80 ---
+total += 1
+if not leaf("darwin_write", [movz(16, 4), "svc #0x80"], 3):
+    fails += 1
+total += 1
+if not leaf("darwin_exit", [movz(16, 1), "svc #0x80"], 2, append=False):
+    fails += 1
+total += 1
+if not leaf("darwin_read", [movz(16, 3), "svc #0x80"], 3):
+    fails += 1
+total += 1
+if not leaf("darwin_write_gen", [movz(16, 4), "svc #0x80"], 3):
+    fails += 1
+total += 1
+if not leaf("darwin_close", [movz(16, 6), "svc #0x80"], 3):
+    fails += 1
+total += 1
+if not leaf("darwin_open", [movz(16, 5), "svc #0x80"], 3):
+    fails += 1
+total += 1
+if not leaf("darwin_mmap_anonymous", [movz(0, 0), "mov x2, x1", movz(3, 3), movz(4, 0x1802), "movn x5, #0", movz(6, 0), movz(16, 197), "svc #0x80"], 9):
+    fails += 1
 print("TOTAL:", total, "FAILS:", fails)
 
 import sys
