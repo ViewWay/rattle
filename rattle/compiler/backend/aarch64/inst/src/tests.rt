@@ -2216,6 +2216,8 @@ fn encodes_rounding_narrow_high_halves() {
 
 #[test]
 fn encodes_narrow_word_paths() {
+assert_eq!(sqneg_d(0, 1), Some([0x20, 0x78, 0xE0, 0x7E]));
+assert_eq!(sqabs_d(0, 1), Some([0x20, 0x78, 0xE0, 0x5E]));
 assert_eq!(sqneg_16b(0, 1), Some([0x20, 0x78, 0x20, 0x6E]));
 assert_eq!(sqneg_2s(0, 1), Some([0x20, 0x78, 0xA0, 0x2E]));
 assert_eq!(sqxtun_2s_d(0, 1), Some([0x20, 0x28, 0xA1, 0x2E]));

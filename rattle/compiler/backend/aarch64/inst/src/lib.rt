@@ -8952,6 +8952,19 @@ pub fn fsqrt_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x2EA1_F800, 0x2EA1_F800, true, rd, rn)
 }
 
+// The scalar saturating sign cells on the double tile, completing the
+// SQNEG/SQABS grids.
+
+/// Encodes `SQNEG Dd, Dn`.
+pub fn sqneg_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EE0_7800, 0x7EE0_7800, true, rd, rn)
+}
+
+/// Encodes `SQABS Dd, Dn`.
+pub fn sqabs_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5EE0_7800, 0x5EE0_7800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

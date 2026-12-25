@@ -2778,6 +2778,15 @@ def fdiv_2d(rd, rn, rm):
 def fsqrt_2s(rd, rn):
     return _fconv(0x2EA1F800, 0x2EA1F800, True, rd, rn)
 
+
+
+def sqneg_d(rd, rn):
+    return _fconv(0x7EE07800, 0x7EE07800, True, rd, rn)
+
+
+def sqabs_d(rd, rn):
+    return _fconv(0x5EE07800, 0x5EE07800, True, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6478,6 +6487,7 @@ MODEL = {f.__name__: f for f in (
     fcmpe_s, fcmpe_d, fcmpe_s_zero, fcmpe_d_zero, fcsel_s, fccmp_s, fccmpe_s, fccmp_d, fccmpe_d,
     ccmp_w, ccmp_w_imm, ccmn_x, ccmn_x_imm, ccmn_w, ccmn_w_imm, fabd_2s, fabd_2d,
     fmax_s, fmax_d, fmin_s, fmin_d, fmaxnm_s, fmaxnm_d, fminnm_s, fminnm_d, fmax_2s, fmin_2s, fmaxnm_2s, fminnm_2s, sdiv_w, udiv_w,
+    sqneg_d, sqabs_d,
     urecpe_4s, urecpe_2s, ursqrte_4s, ursqrte_2s,
     smnegl_x, umnegl_x, mneg_w, mul_w,
     addhn_2s, addhn2_4s, subhn_4h, subhn2_8h_s, subhn_2s, raddhn_2s, raddhn2_4s, rsubhn_2s, rsubhn2_4s,
@@ -7543,6 +7553,11 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "sqneg_d":
+        return f"sqneg d{a[0]}, d{a[1]}"
+    if name == "sqabs_d":
+        return f"sqabs d{a[0]}, d{a[1]}"
+
     if name == "fdiv_2s":
         return f"fdiv v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
     if name == "fdiv_2d":
