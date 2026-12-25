@@ -2845,6 +2845,35 @@ def fsub_2s(rd, rn, rm):
 def fmulx_2s(rd, rn, rm):
     return _vec3(0x0E20DC00, rd, rn, rm)
 
+
+
+def fcmeq_2s(rd, rn, rm):
+    return _vec3(0x0E20E400, rd, rn, rm)
+
+def fcmge_2s(rd, rn, rm):
+    return _vec3(0x2E20E400, rd, rn, rm)
+
+def fcmgt_2s(rd, rn, rm):
+    return _vec3(0x2EA0E400, rd, rn, rm)
+
+def fcmeq_2s_zero(rd, rn):
+    return _fconv(0x0EA0D800, 0x0EA0D800, True, rd, rn)
+
+def fcmlt_2s_zero(rd, rn):
+    return _fconv(0x0EA0E800, 0x0EA0E800, True, rd, rn)
+
+def fcmle_2s_zero(rd, rn):
+    return _fconv(0x2EA0D800, 0x2EA0D800, True, rd, rn)
+
+def fcmge_2s_zero(rd, rn):
+    return _fconv(0x2EA0C800, 0x2EA0C800, True, rd, rn)
+
+def fcmgt_2s_zero(rd, rn):
+    return _fconv(0x0EA0C800, 0x0EA0C800, True, rd, rn)
+
+def fcmeq_2d_zero(rd, rn):
+    return _fconv(0x4EE0D800, 0x4EE0D800, True, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6551,6 +6580,7 @@ MODEL = {f.__name__: f for f in (
     addhn_2s, addhn2_4s, subhn_4h, subhn2_8h_s, subhn_2s, raddhn_2s, raddhn2_4s, rsubhn_2s, rsubhn2_4s,
     sshl_d, ushl_d, sqshl_d, uqshl_d, sshr_d, ushr_d, srshr_d, urshr_d, sqshlu_d, sri_d, sli_d,
     fmla_2s, fmls_2s, fmls_2d, fadd_2s, fsub_2s, fmulx_2s,
+    fcmeq_2s, fcmge_2s, fcmgt_2s, fcmeq_2s_zero, fcmlt_2s_zero, fcmle_2s_zero, fcmge_2s_zero, fcmgt_2s_zero, fcmeq_2d_zero,
     uaddl_8h_b, uaddl2_8h_b, uaddl_4s_h, ssubl_4s_h, usubl_8h_b, usubl_4s_h, usubl2_8h_b,
     smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
@@ -7613,6 +7643,24 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fcmeq_2s":
+        return f"fcmeq v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fcmge_2s":
+        return f"fcmge v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fcmgt_2s":
+        return f"fcmgt v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fcmeq_2s_zero":
+        return f"fcmeq v{a[0]}.2s, v{a[1]}.2s, #0.0"
+    if name == "fcmlt_2s_zero":
+        return f"fcmlt v{a[0]}.2s, v{a[1]}.2s, #0.0"
+    if name == "fcmle_2s_zero":
+        return f"fcmle v{a[0]}.2s, v{a[1]}.2s, #0.0"
+    if name == "fcmge_2s_zero":
+        return f"fcmge v{a[0]}.2s, v{a[1]}.2s, #0.0"
+    if name == "fcmgt_2s_zero":
+        return f"fcmgt v{a[0]}.2s, v{a[1]}.2s, #0.0"
+    if name == "fcmeq_2d_zero":
+        return f"fcmeq v{a[0]}.2d, v{a[1]}.2d, #0.0"
     if name == "fmla_2s":
         return f"fmla v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
     if name == "fmls_2s":

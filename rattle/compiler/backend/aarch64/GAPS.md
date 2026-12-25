@@ -141,7 +141,7 @@ tests run only in CI. Nothing below is committed yet.
 
 | Step | Status | What exists | What is not done |
 |---|---|---|---|
-| 1. Instruction coverage | done for this slice | `inst`: 1446 encoders, 1539 vectors, every class of section 2 (scalar core, full NEON arithmetic, compare/min-max, saturation, narrowing/widening, shifts, FP select/compare/rounding/convert, reductions, loads/stores, permutations) | an instruction *data model* like `x86/inst`; the remaining FEAT-gated forms (FP16 8H, DOT products) stay out of the baseline; the 64-bit-destination SHLL forms are
+| 1. Instruction coverage | done for this slice | `inst`: 1455 encoders, 1548 vectors, every class of section 2 (scalar core, full NEON arithmetic, compare/min-max, saturation, narrowing/widening, shifts, FP select/compare/rounding/convert, reductions, loads/stores, permutations) | an instruction *data model* like `x86/inst`; the remaining FEAT-gated forms (FP16 8H, DOT products) stay out of the baseline; the 64-bit-destination SHLL forms are
 assembled by the ARM grammar but this llvm-mc build rejects them, so
 they stay out too and only SHLL2 is committed |
 | 2. Assembler | done for this slice | `assembler`: labels, references, distances, `TooLarge` and `Unbound` | symbols and relocations between objects, a theory |
@@ -158,7 +158,7 @@ they stay out too and only SHLL2 is committed |
 |---|---|---|
 | `bazel test //compiler/backend/aarch64/inst:inst_run` | CI run 50995102572, the committed `ffe003ae` | passed: the committed `inst` with `add_x`, `ret_x` and four tests |
 | Every vector against an independent Python model; the bitmask encoder against ARM's `DecodeBitMasks` | `tools/llvm_mc_check.py --model-only`, locally | 1331 vectors, 0 mismatches |
-| Every 32-bit constant in the 1446 encoders of `inst/src/lib.rt` against the model's constants, following the model's helpers; and every opcode-like constant of the other seven crates against the model's | `tools/llvm_mc_check.py --static`, locally | 0 mismatches, after it found three masks of 23 bits where the `imm19` fields have 19: `b_cond`, `cbz_x`/`cbnz_x` and `ldr_x_literal` would have corrupted the opcode on a negative offset |
+| Every 32-bit constant in the 1455 encoders of `inst/src/lib.rt` against the model's constants, following the model's helpers; and every opcode-like constant of the other seven crates against the model's | `tools/llvm_mc_check.py --static`, locally | 0 mismatches, after it found three masks of 23 bits where the `imm19` fields have 19: `b_cond`, `cbz_x`/`cbnz_x` and `ldr_x_literal` would have corrupted the opcode on a negative offset |
 | The generated files against LLVM's readers: `llvm-readelf`, `otool`, `llvm-readobj --coff-imports`, `llvm-objdump`, `llvm-mc -disassemble` | locally, by the agent | the ELF, Mach-O and PE files parse as intended; the entry points disassemble to the instructions designed |
 | Every listing assembled by `llvm-mc -triple aarch64-linux-gnu -show-encoding`: all 993 vector forms, the 10 label-bearing programs and the 15 generated functions | `tools/llvm_mc_check.py --llvm-mc`, locally, LLVM 23.1.8 | 0 mismatches; 836/836 forms assemble and match |
 | The executables run: the hello programs and the one that exits with 42 | Linux on AArch64, `qemu-aarch64`, Apple silicon, Windows on ARM64 | **not run yet**: the owner's machines |

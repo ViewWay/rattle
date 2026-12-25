@@ -9061,6 +9061,54 @@ pub fn fmulx_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x0E20_DC00, rd, rn, rm)
 }
 
+// The FP compares on the 2S tile and the zero forms on both narrow
+// tiles the 4S/2D grids were alone with.
+
+/// Encodes `FCMEQ Vd.2S, Vn.2S, Vm.2S`.
+pub fn fcmeq_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E20_E400, rd, rn, rm)
+}
+
+/// Encodes `FCMGE Vd.2S, Vn.2S, Vm.2S`.
+pub fn fcmge_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E20_E400, rd, rn, rm)
+}
+
+/// Encodes `FCMGT Vd.2S, Vn.2S, Vm.2S`.
+pub fn fcmgt_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2EA0_E400, rd, rn, rm)
+}
+
+/// Encodes `FCMEQ Vd.2S, Vn.2S, #0.0`.
+pub fn fcmeq_2s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA0_D800, 0x0EA0_D800, true, rd, rn)
+}
+
+/// Encodes `FCMLT Vd.2S, Vn.2S, #0.0`.
+pub fn fcmlt_2s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA0_E800, 0x0EA0_E800, true, rd, rn)
+}
+
+/// Encodes `FCMLE Vd.2S, Vn.2S, #0.0`.
+pub fn fcmle_2s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA0_D800, 0x2EA0_D800, true, rd, rn)
+}
+
+/// Encodes `FCMGE Vd.2S, Vn.2S, #0.0`.
+pub fn fcmge_2s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA0_C800, 0x2EA0_C800, true, rd, rn)
+}
+
+/// Encodes `FCMGT Vd.2S, Vn.2S, #0.0`.
+pub fn fcmgt_2s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA0_C800, 0x0EA0_C800, true, rd, rn)
+}
+
+/// Encodes `FCMEQ Vd.2D, Vn.2D, #0.0`.
+pub fn fcmeq_2d_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4EE0_D800, 0x4EE0_D800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
