@@ -9316,6 +9316,49 @@ pub fn sqdmlsl_d_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     fp_arith_2(0x5EA0_B000, 0x5EA0_B000, true, rd, rn, rm)
 }
 
+// The table lookups with a full-register table and a halfword
+// destination, completing the tbl/tbx grids.
+
+/// Encodes `TBL Vd.8B, {Vn.16B}, Vm.8B`.
+pub fn tbl_8b_16b_1reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe000000, rd, rn, rm)
+}
+
+/// Encodes `TBL Vd.8B, {Vn.16B, Vn+1.16B}, Vm.8B`.
+pub fn tbl_8b_16b_2reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe002000, rd, rn, rm)
+}
+
+/// Encodes `TBL Vd.8B, {Vn.16B, Vn+1.16B, Vn+1.16B}, Vm.8B`.
+pub fn tbl_8b_16b_3reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe004000, rd, rn, rm)
+}
+
+/// Encodes `TBL Vd.8B, {Vn.16B, Vn+1.16B, Vn+1.16B, Vn+1.16B}, Vm.8B`.
+pub fn tbl_8b_16b_4reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe006000, rd, rn, rm)
+}
+
+/// Encodes `TBX Vd.8B, {Vn.16B}, Vm.8B`.
+pub fn tbx_8b_16b_1reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe001000, rd, rn, rm)
+}
+
+/// Encodes `TBX Vd.8B, {Vn.16B, Vn+1.16B}, Vm.8B`.
+pub fn tbx_8b_16b_2reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe003000, rd, rn, rm)
+}
+
+/// Encodes `TBX Vd.8B, {Vn.16B, Vn+1.16B, Vn+1.16B}, Vm.8B`.
+pub fn tbx_8b_16b_3reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe005000, rd, rn, rm)
+}
+
+/// Encodes `TBX Vd.8B, {Vn.16B, Vn+1.16B, Vn+1.16B, Vn+1.16B}, Vm.8B`.
+pub fn tbx_8b_16b_4reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xe007000, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

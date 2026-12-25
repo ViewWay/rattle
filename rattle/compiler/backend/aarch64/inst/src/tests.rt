@@ -2332,3 +2332,15 @@ fn encodes_prefetch_and_system_register_accesses() {
     assert_eq!(mrs_x(3, 3, 13, 0, 8, 0), None);
     assert_eq!(mrs_x(3, 3, 13, 0, 2, 32), None);
 }
+
+#[test]
+fn test_tbl_tbx_8b_16b_table() {
+assert_eq!(tbl_8b_16b_1reg(0, 1, 2), Some([0x20, 0x0, 0x2, 0xe]));
+assert_eq!(tbl_8b_16b_2reg(0, 1, 2), Some([0x20, 0x20, 0x2, 0xe]));
+assert_eq!(tbl_8b_16b_3reg(0, 1, 2), Some([0x20, 0x40, 0x2, 0xe]));
+assert_eq!(tbl_8b_16b_4reg(0, 1, 2), Some([0x20, 0x60, 0x2, 0xe]));
+assert_eq!(tbx_8b_16b_1reg(0, 1, 2), Some([0x20, 0x10, 0x2, 0xe]));
+assert_eq!(tbx_8b_16b_2reg(0, 1, 2), Some([0x20, 0x30, 0x2, 0xe]));
+assert_eq!(tbx_8b_16b_3reg(0, 1, 2), Some([0x20, 0x50, 0x2, 0xe]));
+assert_eq!(tbx_8b_16b_4reg(0, 1, 2), Some([0x20, 0x70, 0x2, 0xe]));
+}

@@ -2996,6 +2996,39 @@ def sqdmlal_d_s(rd, rn, rm):
 def sqdmlsl_d_s(rd, rn, rm):
     return _fp2(0x5EA0B000, 0x5EA0B000, True, rd, rn, rm)
 
+
+
+def tbl_8b_16b_1reg(rd, rn, rm):
+    return _vec3(0xe000000, rd, rn, rm)
+
+
+def tbl_8b_16b_2reg(rd, rn, rm):
+    return _vec3(0xe002000, rd, rn, rm)
+
+
+def tbl_8b_16b_3reg(rd, rn, rm):
+    return _vec3(0xe004000, rd, rn, rm)
+
+
+def tbl_8b_16b_4reg(rd, rn, rm):
+    return _vec3(0xe006000, rd, rn, rm)
+
+
+def tbx_8b_16b_1reg(rd, rn, rm):
+    return _vec3(0xe001000, rd, rn, rm)
+
+
+def tbx_8b_16b_2reg(rd, rn, rm):
+    return _vec3(0xe003000, rd, rn, rm)
+
+
+def tbx_8b_16b_3reg(rd, rn, rm):
+    return _vec3(0xe005000, rd, rn, rm)
+
+
+def tbx_8b_16b_4reg(rd, rn, rm):
+    return _vec3(0xe007000, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6746,6 +6779,7 @@ MODEL = {f.__name__: f for f in (
     ssubw_4s_h, uaddw_4s_h,
     sshll_8h_b, ushll_8h_b,
     uzp1_16b, uzp1_8h, uzp1_2s, uzp2_16b, uzp2_4h, uzp2_8h, uzp2_2s,
+    tbl_8b_16b_1reg, tbl_8b_16b_2reg, tbl_8b_16b_3reg, tbl_8b_16b_4reg, tbx_8b_16b_1reg, tbx_8b_16b_2reg, tbx_8b_16b_3reg, tbx_8b_16b_4reg,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -7807,6 +7841,22 @@ def asm(name: str, a: list) -> str | None:
         return f"sqdmlal d{a[0]}, s{a[1]}, s{a[2]}"
     if name == "sqdmlsl_d_s":
         return f"sqdmlsl d{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "tbl_8b_16b_1reg":
+        return f"tbl v{a[0]}.8b, {{v{a[1]}.16b}}, v{a[2]}.8b"
+    if name == "tbl_8b_16b_2reg":
+        return f"tbl v{a[0]}.8b, {{v{a[1]}.16b, v{a[1]+1}.16b}}, v{a[2]}.8b"
+    if name == "tbl_8b_16b_3reg":
+        return f"tbl v{a[0]}.8b, {{v{a[1]}.16b, v{a[1]+1}.16b, v{a[1]+2}.16b}}, v{a[2]}.8b"
+    if name == "tbl_8b_16b_4reg":
+        return f"tbl v{a[0]}.8b, {{v{a[1]}.16b, v{a[1]+1}.16b, v{a[1]+2}.16b, v{a[1]+3}.16b}}, v{a[2]}.8b"
+    if name == "tbx_8b_16b_1reg":
+        return f"tbx v{a[0]}.8b, {{v{a[1]}.16b}}, v{a[2]}.8b"
+    if name == "tbx_8b_16b_2reg":
+        return f"tbx v{a[0]}.8b, {{v{a[1]}.16b, v{a[1]+1}.16b}}, v{a[2]}.8b"
+    if name == "tbx_8b_16b_3reg":
+        return f"tbx v{a[0]}.8b, {{v{a[1]}.16b, v{a[1]+1}.16b, v{a[1]+2}.16b}}, v{a[2]}.8b"
+    if name == "tbx_8b_16b_4reg":
+        return f"tbx v{a[0]}.8b, {{v{a[1]}.16b, v{a[1]+1}.16b, v{a[1]+2}.16b, v{a[1]+3}.16b}}, v{a[2]}.8b"
     if name == "cmgt_4s_zero":
         return f"cmgt v{a[0]}.4s, v{a[1]}.4s, #0"
     if name == "cmge_4s_zero":
