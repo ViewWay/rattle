@@ -9695,6 +9695,109 @@ pub fn fneg_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x2EA0_F820, 0x2EA0_F820, true, rd, rn)
 }
 
+// The scalar saturating narrowing shifts, all eighteen cells, with the
+// seven-bit field encoding the tile through the destination width.
+
+fn scalar_narrow(base: u32, dest_bits: u32, rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || shift == 0 || shift as u32 > dest_bits {
+        return None;
+    }
+    let field = (dest_bits * 2) - shift as u32;
+    Some((base | (field << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+
+
+/// Encodes `SQSHRN Bd, Hn, #shift`.
+pub fn sqshrn_b(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x5f009400, 8, rd, rn, shift)
+}
+
+/// Encodes `SQSHRN Hd, Sn, #shift`.
+pub fn sqshrn_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x5f009400, 16, rd, rn, shift)
+}
+
+/// Encodes `SQSHRN Sd, Dn, #shift`.
+pub fn sqshrn_s(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x5f009400, 32, rd, rn, shift)
+}
+
+/// Encodes `SQSHRUN Bd, Hn, #shift`.
+pub fn sqshrun_b(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f008400, 8, rd, rn, shift)
+}
+
+/// Encodes `SQSHRUN Hd, Sn, #shift`.
+pub fn sqshrun_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f008400, 16, rd, rn, shift)
+}
+
+/// Encodes `SQSHRUN Sd, Dn, #shift`.
+pub fn sqshrun_s(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f008400, 32, rd, rn, shift)
+}
+
+/// Encodes `UQSHRN Bd, Hn, #shift`.
+pub fn uqshrn_b(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f009400, 8, rd, rn, shift)
+}
+
+/// Encodes `UQSHRN Hd, Sn, #shift`.
+pub fn uqshrn_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f009400, 16, rd, rn, shift)
+}
+
+/// Encodes `UQSHRN Sd, Dn, #shift`.
+pub fn uqshrn_s(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f009400, 32, rd, rn, shift)
+}
+
+/// Encodes `UQRSHRN Bd, Hn, #shift`.
+pub fn uqrshrn_b(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f009c00, 8, rd, rn, shift)
+}
+
+/// Encodes `UQRSHRN Hd, Sn, #shift`.
+pub fn uqrshrn_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f009c00, 16, rd, rn, shift)
+}
+
+/// Encodes `UQRSHRN Sd, Dn, #shift`.
+pub fn uqrshrn_s(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f009c00, 32, rd, rn, shift)
+}
+
+/// Encodes `SQRSHRN Bd, Hn, #shift`.
+pub fn sqrshrn_b(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x5f009c00, 8, rd, rn, shift)
+}
+
+/// Encodes `SQRSHRN Hd, Sn, #shift`.
+pub fn sqrshrn_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x5f009c00, 16, rd, rn, shift)
+}
+
+/// Encodes `SQRSHRN Sd, Dn, #shift`.
+pub fn sqrshrn_s(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x5f009c00, 32, rd, rn, shift)
+}
+
+/// Encodes `SQRSHRUN Bd, Hn, #shift`.
+pub fn sqrshrun_b(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f008c00, 8, rd, rn, shift)
+}
+
+/// Encodes `SQRSHRUN Hd, Sn, #shift`.
+pub fn sqrshrun_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f008c00, 16, rd, rn, shift)
+}
+
+/// Encodes `SQRSHRUN Sd, Dn, #shift`.
+pub fn sqrshrun_s(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    scalar_narrow(0x7f008c00, 32, rd, rn, shift)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

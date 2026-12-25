@@ -3279,6 +3279,69 @@ def fabs_2s(rd, rn):
 def fneg_2s(rd, rn):
     return _fconv(0x2EA0F820, 0x2EA0F820, True, rd, rn)
 
+
+
+def _scn(base, dest_bits, rd, rn, shift):
+    if rd > 31 or rn > 31 or shift == 0 or shift > dest_bits:
+        return None
+    field = (dest_bits * 2) - shift
+    return le(base | (field << 16) | (rn << 5) | rd)
+
+
+def sqshrn_b(rd, rn, shift):
+    return _scn(0x5f009400, 8, rd, rn, shift)
+
+def sqshrn_h(rd, rn, shift):
+    return _scn(0x5f009400, 16, rd, rn, shift)
+
+def sqshrn_s(rd, rn, shift):
+    return _scn(0x5f009400, 32, rd, rn, shift)
+
+def sqshrun_b(rd, rn, shift):
+    return _scn(0x7f008400, 8, rd, rn, shift)
+
+def sqshrun_h(rd, rn, shift):
+    return _scn(0x7f008400, 16, rd, rn, shift)
+
+def sqshrun_s(rd, rn, shift):
+    return _scn(0x7f008400, 32, rd, rn, shift)
+
+def uqshrn_b(rd, rn, shift):
+    return _scn(0x7f009400, 8, rd, rn, shift)
+
+def uqshrn_h(rd, rn, shift):
+    return _scn(0x7f009400, 16, rd, rn, shift)
+
+def uqshrn_s(rd, rn, shift):
+    return _scn(0x7f009400, 32, rd, rn, shift)
+
+def uqrshrn_b(rd, rn, shift):
+    return _scn(0x7f009c00, 8, rd, rn, shift)
+
+def uqrshrn_h(rd, rn, shift):
+    return _scn(0x7f009c00, 16, rd, rn, shift)
+
+def uqrshrn_s(rd, rn, shift):
+    return _scn(0x7f009c00, 32, rd, rn, shift)
+
+def sqrshrn_b(rd, rn, shift):
+    return _scn(0x5f009c00, 8, rd, rn, shift)
+
+def sqrshrn_h(rd, rn, shift):
+    return _scn(0x5f009c00, 16, rd, rn, shift)
+
+def sqrshrn_s(rd, rn, shift):
+    return _scn(0x5f009c00, 32, rd, rn, shift)
+
+def sqrshrun_b(rd, rn, shift):
+    return _scn(0x7f008c00, 8, rd, rn, shift)
+
+def sqrshrun_h(rd, rn, shift):
+    return _scn(0x7f008c00, 16, rd, rn, shift)
+
+def sqrshrun_s(rd, rn, shift):
+    return _scn(0x7f008c00, 32, rd, rn, shift)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -7037,6 +7100,7 @@ MODEL = {f.__name__: f for f in (
     fcvtxn_2s_d, fmul_4s_elt,
     scvtf_v_2s, ucvtf_v_2s,
     fabd_4s, fabs_2s, fneg_2s,
+    sqshrn_b, sqshrn_h, sqshrn_s, sqshrun_b, sqshrun_h, sqshrun_s, uqshrn_b, uqshrn_h, uqshrn_s, uqrshrn_b, uqrshrn_h, uqrshrn_s, sqrshrn_b, sqrshrn_h, sqrshrn_s, sqrshrun_b, sqrshrun_h, sqrshrun_s,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -8088,6 +8152,45 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "sqshrn_b":
+        return f"sqshrn b{a[0]}, h{a[1]}, #{a[2]}"
+    if name == "sqshrn_h":
+        return f"sqshrn h{a[0]}, s{a[1]}, #{a[2]}"
+    if name == "sqshrn_s":
+        return f"sqshrn s{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "sqshrun_b":
+        return f"sqshrun b{a[0]}, h{a[1]}, #{a[2]}"
+    if name == "sqshrun_h":
+        return f"sqshrun h{a[0]}, s{a[1]}, #{a[2]}"
+    if name == "sqshrun_s":
+        return f"sqshrun s{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "uqshrn_b":
+        return f"uqshrn b{a[0]}, h{a[1]}, #{a[2]}"
+    if name == "uqshrn_h":
+        return f"uqshrn h{a[0]}, s{a[1]}, #{a[2]}"
+    if name == "uqshrn_s":
+        return f"uqshrn s{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "uqrshrn_b":
+        return f"uqrshrn b{a[0]}, h{a[1]}, #{a[2]}"
+    if name == "uqrshrn_h":
+        return f"uqrshrn h{a[0]}, s{a[1]}, #{a[2]}"
+    if name == "uqrshrn_s":
+        return f"uqrshrn s{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "sqrshrn_b":
+        return f"sqrshrn b{a[0]}, h{a[1]}, #{a[2]}"
+    if name == "sqrshrn_h":
+        return f"sqrshrn h{a[0]}, s{a[1]}, #{a[2]}"
+    if name == "sqrshrn_s":
+        return f"sqrshrn s{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "sqrshrun_b":
+        return f"sqrshrun b{a[0]}, h{a[1]}, #{a[2]}"
+    if name == "sqrshrun_h":
+        return f"sqrshrun h{a[0]}, s{a[1]}, #{a[2]}"
+    if name == "sqrshrun_s":
+        return f"sqrshrun s{a[0]}, d{a[1]}, #{a[2]}"
+
+
+
     if name == "fabd_4s":
         return f"fabd v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.4s"
     if name == "fabs_2s":
