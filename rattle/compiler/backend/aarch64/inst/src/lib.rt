@@ -8578,6 +8578,76 @@ pub fn fccmpe_d(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
     fccmp(0x1E60_0410, rn, rm, nzcv, cond)
 }
 
+/// The 32-bit conditional compare shares the 64-bit one's layout with the
+/// width bit flipped.
+fn conditional_compare_w(base: u32, rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    if rn > 31 || rm > 31 || nzcv > 15 || cond > 15 {
+        return None;
+    }
+    Some((base | ((rm as u32) << 16) | ((cond as u32) << 12) | ((rn as u32) << 5)
+        | nzcv as u32).to_le_bytes())
+}
+
+fn conditional_compare_w_imm(base: u32, rn: u8, imm5: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    if rn > 31 || imm5 > 31 || nzcv > 15 || cond > 15 {
+        return None;
+    }
+    Some((base | ((imm5 as u32) << 16) | ((cond as u32) << 12) | ((rn as u32) << 5)
+        | nzcv as u32).to_le_bytes())
+}
+
+/// CCMN flips the compare's subtraction and negates, same layout as CCMP.
+fn conditional_compare(base: u32, rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare_w(base, rn, rm, nzcv, cond)
+}
+
+fn conditional_compare_imm(base: u32, rn: u8, imm5: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare_w_imm(base, rn, imm5, nzcv, cond)
+}
+
+// The conditional compares on both widths and the absolute-difference
+// tiles the scalar pair was missing.
+
+/// Encodes `CCMP Wn, Wm, #nzcv, cond`.
+pub fn ccmp_w(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare_w(0x7A40_0000, rn, rm, nzcv, cond)
+}
+
+/// Encodes `CCMP Wn, #imm5, #nzcv, cond`.
+pub fn ccmp_w_imm(rn: u8, imm5: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare_w_imm(0x7A40_0800, rn, imm5, nzcv, cond)
+}
+
+/// Encodes `CCMN Xn, Xm, #nzcv, cond`.
+pub fn ccmn_x(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare(0xBA40_0000, rn, rm, nzcv, cond)
+}
+
+/// Encodes `CCMN Xn, #imm5, #nzcv, cond`.
+pub fn ccmn_x_imm(rn: u8, imm5: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare_imm(0xBA40_0800, rn, imm5, nzcv, cond)
+}
+
+/// Encodes `CCMN Wn, Wm, #nzcv, cond`.
+pub fn ccmn_w(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare_w(0x3A40_0000, rn, rm, nzcv, cond)
+}
+
+/// Encodes `CCMN Wn, #imm5, #nzcv, cond`.
+pub fn ccmn_w_imm(rn: u8, imm5: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    conditional_compare_w_imm(0x3A40_0800, rn, imm5, nzcv, cond)
+}
+
+/// Encodes `FABD Vd.2S, Vn.2S, Vm.2S`.
+pub fn fabd_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2EA2_D400, rd, rn, rm)
+}
+
+/// Encodes `FABD Vd.2D, Vn.2D, Vm.2D`.
+pub fn fabd_2d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6EE2_D400, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

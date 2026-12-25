@@ -2545,6 +2545,49 @@ def fccmp_d(rn, rm, nzcv, cond):
 def fccmpe_d(rn, rm, nzcv, cond):
     return _fccmp(0x1E600410, rn, rm, nzcv, cond)
 
+def _ccw(base, rn, rm, nzcv, cond):
+    if rn > 31 or rm > 31 or nzcv > 15 or cond > 15:
+        return None
+    return le(base | (rm << 16) | (cond << 12) | (rn << 5) | nzcv)
+
+
+def _ccw_imm(base, rn, imm5, nzcv, cond):
+    if rn > 31 or imm5 > 31 or nzcv > 15 or cond > 15:
+        return None
+    return le(base | (imm5 << 16) | (cond << 12) | (rn << 5) | nzcv)
+
+
+def ccmp_w(rn, rm, nzcv, cond):
+    return _ccw(0x7A400000, rn, rm, nzcv, cond)
+
+
+def ccmp_w_imm(rn, imm5, nzcv, cond):
+    return _ccw_imm(0x7A400800, rn, imm5, nzcv, cond)
+
+
+def ccmn_x(rn, rm, nzcv, cond):
+    return _ccw(0xBA400000, rn, rm, nzcv, cond)
+
+
+def ccmn_x_imm(rn, imm5, nzcv, cond):
+    return _ccw_imm(0xBA400800, rn, imm5, nzcv, cond)
+
+
+def ccmn_w(rn, rm, nzcv, cond):
+    return _ccw(0x3A400000, rn, rm, nzcv, cond)
+
+
+def ccmn_w_imm(rn, imm5, nzcv, cond):
+    return _ccw_imm(0x3A400800, rn, imm5, nzcv, cond)
+
+
+def fabd_2s(rd, rn, rm):
+    return _vec3(0x2EA2D400, rd, rn, rm)
+
+
+def fabd_2d(rd, rn, rm):
+    return _vec3(0x6EE2D400, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6243,6 +6286,7 @@ MODEL = {f.__name__: f for f in (
     sha1su1_4s, sha1c_4s, sha1p_4s, sha1m_4s,
     bic_imm_4h, bic_imm_8h, bic_imm_2s, bic_imm_4s, orr_imm_4h, orr_imm_8h, orr_imm_2s, orr_imm_4s,
     fcmpe_s, fcmpe_d, fcmpe_s_zero, fcmpe_d_zero, fcsel_s, fccmp_s, fccmpe_s, fccmp_d, fccmpe_d,
+    ccmp_w, ccmp_w_imm, ccmn_x, ccmn_x_imm, ccmn_w, ccmn_w_imm, fabd_2s, fabd_2d,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
@@ -7302,6 +7346,23 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "ccmp_w":
+        return f"ccmp w{a[0]}, w{a[1]}, #{a[2]}, {COND[a[3]]}"
+    if name == "ccmp_w_imm":
+        return f"ccmp w{a[0]}, #{a[1]}, #{a[2]}, {COND[a[3]]}"
+    if name == "ccmn_x":
+        return f"ccmn x{a[0]}, x{a[1]}, #{a[2]}, {COND[a[3]]}"
+    if name == "ccmn_x_imm":
+        return f"ccmn x{a[0]}, #{a[1]}, #{a[2]}, {COND[a[3]]}"
+    if name == "ccmn_w":
+        return f"ccmn w{a[0]}, w{a[1]}, #{a[2]}, {COND[a[3]]}"
+    if name == "ccmn_w_imm":
+        return f"ccmn w{a[0]}, #{a[1]}, #{a[2]}, {COND[a[3]]}"
+    if name == "fabd_2s":
+        return f"fabd v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fabd_2d":
+        return f"fabd v{a[0]}.2d, v{a[1]}.2d, v{a[2]}.2d"
+
     if name == "fcmpe_s":
         return f"fcmpe s{a[0]}, s{a[1]}"
     if name == "fcmpe_d":

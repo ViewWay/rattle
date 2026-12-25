@@ -1569,6 +1569,14 @@ fn encodes_unscaled_offsets_literals_and_conditional_compares() {
     assert_eq!(ldr_x_literal(0, 8), Some([0x00, 0x01, 0x00, 0x58]));
     assert_eq!(ldr_x_literal(0, -4), Some([0x80, 0xFF, 0xFF, 0x58]));
     assert_eq!(ldr_x_literal(0, 262_144), None);
+assert_eq!(ccmp_w(0, 1, 2, 0), Some([0x02, 0x00, 0x41, 0x7A]));
+assert_eq!(ccmp_w_imm(0, 1, 2, 4), Some([0x02, 0x48, 0x41, 0x7A]));
+assert_eq!(ccmn_x(0, 1, 2, 0), Some([0x02, 0x00, 0x41, 0xBA]));
+assert_eq!(ccmn_x_imm(0, 1, 2, 4), Some([0x02, 0x48, 0x41, 0xBA]));
+assert_eq!(ccmn_w(0, 1, 2, 0), Some([0x02, 0x00, 0x41, 0x3A]));
+assert_eq!(ccmn_w_imm(0, 1, 2, 4), Some([0x02, 0x48, 0x41, 0x3A]));
+assert_eq!(fabd_2s(0, 1, 2), Some([0x20, 0xD4, 0xA2, 0x2E]));
+assert_eq!(fabd_2d(0, 1, 2), Some([0x20, 0xD4, 0xE2, 0x6E]));
     assert_eq!(ccmp_x(1, 2, 0, 0), Some([0x20, 0x00, 0x42, 0xFA]));
     assert_eq!(ccmp_x_imm(1, 5, 3, 1), Some([0x23, 0x18, 0x45, 0xFA]));
     assert_eq!(ccmp_x(1, 2, 16, 0), None);
