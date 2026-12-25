@@ -3,6 +3,7 @@ use super::{
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
     futex_leaf, hello_macos, mmap_anonymous_leaf, raw_clone_leaf,
+    tls_get_leaf, tls_set_leaf,
     signals_block_leaf,
     hello_start, hello_windows_block, svc_0x80, syscall6,
     write_leaf,
@@ -188,6 +189,19 @@ fn assembles_the_raw_clone_leaf() {
     assert_eq!(raw_clone_leaf(), Ok(bytes(&[
             [0x88, 0x1B, 0x80, 0xD2],
             [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_thread_pointer_leaves() {
+    // Reading the TLS base is one MRS; setting it one MSR.
+    assert_eq!(tls_get_leaf(), Ok(bytes(&[
+            [0x40, 0xD0, 0x3B, 0xD5],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(tls_set_leaf(), Ok(bytes(&[
+            [0x40, 0xD0, 0x1B, 0xD5],
             [0xC0, 0x03, 0x5F, 0xD6],
         ])));
 }

@@ -16,7 +16,7 @@
 mod tests;
 
 use assembler::{Assembler, AssembleError, RelativeOp};
-use inst::{add_imm_x, blr_x, ldr_x_uimm, movn_x, mov_x, movz_x, ret_x};
+use inst::{add_imm_x, blr_x, ldr_x_uimm, movn_x, mov_x, movz_x, mrs_tpidr_el0, msr_tpidr_el0, ret_x};
 use std::vec::Vec;
 use sys::{svc0, SYS_BRK, SYS_CLONE, SYS_EXIT_GROUP, SYS_FUTEX, SYS_MMAP, SYS_RT_SIGPROCMASK, SYS_WRITE};
 
@@ -176,6 +176,23 @@ pub fn raw_clone_leaf() -> Result<Vec<u8>, AssembleError> {
     let mut a = Assembler::new();
     a.emit(movz_x(8, 0, SYS_CLONE).unwrap());
     a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// The thread pointer into X0, `MRS X0, TPIDR_EL0` — the TLS base the
+/// TCB offset reads from.
+pub fn tls_get_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(mrs_tpidr_el0(0).unwrap());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// Sets the thread pointer from X0, `MSR TPIDR_EL0, X0`.
+pub fn tls_set_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(msr_tpidr_el0(0).unwrap());
     a.emit(ret_x(30));
     a.finish()
 }
