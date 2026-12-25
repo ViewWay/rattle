@@ -9545,6 +9545,110 @@ pub fn ld4r_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
     Some((0x4d60ec00 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
 }
 
+// The all-lane structured accesses on the tiles the three-register
+// lists and the 4-byte tiles were alone with, completing the ld2-ld4
+// and st1-st2 grids.
+
+/// Encodes `LD2 {Vt.8H, V(t+1).8H}, [Xn]`.
+pub fn ld2_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_8400, rt, rn)
+}
+
+/// Encodes `LD3 {Vt.8B, V(t+1).8B, V(t+2).8B}, [Xn]`.
+pub fn ld3_8b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C40_4000, rt, rn)
+}
+
+/// Encodes `LD3 {Vt.16B, V(t+1).16B, V(t+2).16B}, [Xn]`.
+pub fn ld3_16b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_4000, rt, rn)
+}
+
+/// Encodes `LD3 {Vt.4H, V(t+1).4H, V(t+2).4H}, [Xn]`.
+pub fn ld3_4h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C40_4400, rt, rn)
+}
+
+/// Encodes `LD3 {Vt.8H, V(t+1).8H, V(t+2).8H}, [Xn]`.
+pub fn ld3_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_4400, rt, rn)
+}
+
+/// Encodes `LD3 {Vt.2S, V(t+1).2S, V(t+2).2S}, [Xn]`.
+pub fn ld3_2s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C40_4800, rt, rn)
+}
+
+/// Encodes `LD3 {Vt.4S, V(t+1).4S, V(t+2).4S}, [Xn]`.
+pub fn ld3_4s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_4800, rt, rn)
+}
+
+/// Encodes `LD3 {Vt.2D, V(t+1).2D, V(t+2).2D}, [Xn]`.
+pub fn ld3_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_4C00, rt, rn)
+}
+
+/// Encodes `LD4 {Vt..V(t+3).8B}, [Xn]`.
+pub fn ld4_8b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C40_0000, rt, rn)
+}
+
+/// Encodes `LD4 {Vt..V(t+3).16B}, [Xn]`.
+pub fn ld4_16b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_0000, rt, rn)
+}
+
+/// Encodes `LD4 {Vt..V(t+3).4H}, [Xn]`.
+pub fn ld4_4h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C40_0400, rt, rn)
+}
+
+/// Encodes `LD4 {Vt..V(t+3).8H}, [Xn]`.
+pub fn ld4_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_0400, rt, rn)
+}
+
+/// Encodes `LD4 {Vt..V(t+3).2S}, [Xn]`.
+pub fn ld4_2s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C40_0800, rt, rn)
+}
+
+/// Encodes `LD4 {Vt..V(t+3).4S}, [Xn]`.
+pub fn ld4_4s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_0800, rt, rn)
+}
+
+/// Encodes `LD4 {Vt..V(t+3).2D}, [Xn]`.
+pub fn ld4_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C40_0C00, rt, rn)
+}
+
+/// Encodes `ST1 {Vt.8B}, [Xn]`.
+pub fn st1_8b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C00_7000, rt, rn)
+}
+
+/// Encodes `ST1 {Vt.8H}, [Xn]`.
+pub fn st1_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C00_7400, rt, rn)
+}
+
+/// Encodes `ST1 {Vt.2S}, [Xn]`.
+pub fn st1_2s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x0C00_7800, rt, rn)
+}
+
+/// Encodes `ST1 {Vt.2D}, [Xn]`.
+pub fn st1_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C00_7C00, rt, rn)
+}
+
+/// Encodes `ST2 {Vt.8H, V(t+1).8H}, [Xn]`.
+pub fn st2_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    struct_mult(0x4C00_8400, rt, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
