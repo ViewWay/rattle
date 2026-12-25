@@ -8413,6 +8413,74 @@ pub fn sha1m_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     sha1_quad(0x5E00_2000, rd, rn, rm)
 }
 
+const BIC_4H_IMM: u32 = 0x2f009400;
+const BIC_8H_IMM: u32 = 0x6f009400;
+const BIC_2S_IMM: [u32; 4] = [0x2f001400, 0x2f003400, 0x2f005400, 0x2f007400];
+const BIC_4S_IMM: [u32; 4] = [0x6f001400, 0x6f003400, 0x6f005400, 0x6f007400];
+const ORR_4H_IMM: u32 = 0xf009400;
+const ORR_8H_IMM: u32 = 0x4f009400;
+const ORR_2S_IMM: [u32; 4] = [0xf001400, 0xf003400, 0xf005400, 0xf007400];
+const ORR_4S_IMM: [u32; 4] = [0x4f001400, 0x4f003400, 0x4f005400, 0x4f007400];
+
+/// The shifted-immediate bit cells write one of four pre-folded words per
+/// tile: the immediate's split between its two fields leaves each shift
+/// amount with its own base, checked bit-exactly against llvm-mc.
+fn shifted_imm_8(base: u32, imm8: u8, rd: u8) -> Option<[u8; 4]> {
+    if rd > 31 {
+        return None;
+    }
+    Some((base | ((imm8 as u32) >> 5) << 16 | ((imm8 as u32) & 0x1F) << 5
+        | rd as u32).to_le_bytes())
+}
+
+fn shifted_imm_s(bases: &[u32; 4], imm8: u8, shift: u32, rd: u8) -> Option<[u8; 4]> {
+    if rd > 31 || imm8 > 0xFF || shift % 8 != 0 || shift > 24 {
+        return None;
+    }
+    Some((bases[(shift / 8) as usize] | ((imm8 as u32) >> 5) << 16
+        | ((imm8 as u32) & 0x1F) << 5 | rd as u32).to_le_bytes())
+}
+
+/// Encodes `BIC Vd.4H, #imm8`.
+pub fn bic_imm_4h(rd: u8, imm8: u8) -> Option<[u8; 4]> {
+    shifted_imm_8(BIC_4H_IMM, imm8, rd)
+}
+
+/// Encodes `BIC Vd.8H, #imm8`.
+pub fn bic_imm_8h(rd: u8, imm8: u8) -> Option<[u8; 4]> {
+    shifted_imm_8(BIC_8H_IMM, imm8, rd)
+}
+
+/// Encodes `BIC Vd.2S, #imm8, lsl #shift`.
+pub fn bic_imm_2s(rd: u8, imm8: u8, shift: u32) -> Option<[u8; 4]> {
+    shifted_imm_s(&BIC_2S_IMM, imm8, shift, rd)
+}
+
+/// Encodes `BIC Vd.4S, #imm8, lsl #shift`.
+pub fn bic_imm_4s(rd: u8, imm8: u8, shift: u32) -> Option<[u8; 4]> {
+    shifted_imm_s(&BIC_4S_IMM, imm8, shift, rd)
+}
+
+/// Encodes `ORR Vd.4H, #imm8`.
+pub fn orr_imm_4h(rd: u8, imm8: u8) -> Option<[u8; 4]> {
+    shifted_imm_8(ORR_4H_IMM, imm8, rd)
+}
+
+/// Encodes `ORR Vd.8H, #imm8`.
+pub fn orr_imm_8h(rd: u8, imm8: u8) -> Option<[u8; 4]> {
+    shifted_imm_8(ORR_8H_IMM, imm8, rd)
+}
+
+/// Encodes `ORR Vd.2S, #imm8, lsl #shift`.
+pub fn orr_imm_2s(rd: u8, imm8: u8, shift: u32) -> Option<[u8; 4]> {
+    shifted_imm_s(&ORR_2S_IMM, imm8, shift, rd)
+}
+
+/// Encodes `ORR Vd.4S, #imm8, lsl #shift`.
+pub fn orr_imm_4s(rd: u8, imm8: u8, shift: u32) -> Option<[u8; 4]> {
+    shifted_imm_s(&ORR_4S_IMM, imm8, shift, rd)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

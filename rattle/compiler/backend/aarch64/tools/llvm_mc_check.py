@@ -2429,6 +2429,55 @@ def aesimc_16b(rd, rn):
         return None
     return le(0x4E287800 | (rn << 5) | rd)
 
+BIC_4h = 0x2f009400
+BIC_8h = 0x6f009400
+BIC_2s = [0x2f001400, 0x2f003400, 0x2f005400, 0x2f007400]
+BIC_4s = [0x6f001400, 0x6f003400, 0x6f005400, 0x6f007400]
+ORR_4h = 0xf009400
+ORR_8h = 0x4f009400
+ORR_2s = [0xf001400, 0xf003400, 0xf005400, 0xf007400]
+ORR_4s = [0x4f001400, 0x4f003400, 0x4f005400, 0x4f007400]
+
+def bic_imm_4h(rd, imm8):
+    if rd > 31:
+        return None
+    return le(BIC_4h | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
+def bic_imm_8h(rd, imm8):
+    if rd > 31:
+        return None
+    return le(BIC_8h | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
+def bic_imm_2s(rd, imm8, shift):
+    if rd > 31 or imm8 > 0xFF or shift % 8 != 0 or shift > 24:
+        return None
+    return le(BIC_2s[shift // 8] | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
+def bic_imm_4s(rd, imm8, shift):
+    if rd > 31 or imm8 > 0xFF or shift % 8 != 0 or shift > 24:
+        return None
+    return le(BIC_4s[shift // 8] | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
+def orr_imm_4h(rd, imm8):
+    if rd > 31:
+        return None
+    return le(ORR_4h | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
+def orr_imm_8h(rd, imm8):
+    if rd > 31:
+        return None
+    return le(ORR_8h | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
+def orr_imm_2s(rd, imm8, shift):
+    if rd > 31 or imm8 > 0xFF or shift % 8 != 0 or shift > 24:
+        return None
+    return le(ORR_2s[shift // 8] | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
+def orr_imm_4s(rd, imm8, shift):
+    if rd > 31 or imm8 > 0xFF or shift % 8 != 0 or shift > 24:
+        return None
+    return le(ORR_4s[shift // 8] | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6125,6 +6174,7 @@ MODEL = {f.__name__: f for f in (
     frecpe_2s, frecpe_d, frsqrte_2s, frsqrte_s, frsqrte_d, frecpx_s, fcvtxn_s, fcvtxn2_4s,
     sqrdmlah_4s, sqrdmlah_8h, sqrdmlah_2s, sqrdmlsh_4s, sqrdmlsh_8h, sqrdmlsh_2s, sqrdmlah_4s_elt, sqrdmlsh_4s_elt, sqrdmlah_8h_elt, sqrdmlsh_8h_elt, aesimc_16b,
     sha1su1_4s, sha1c_4s, sha1p_4s, sha1m_4s,
+    bic_imm_4h, bic_imm_8h, bic_imm_2s, bic_imm_4s, orr_imm_4h, orr_imm_8h, orr_imm_2s, orr_imm_4s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
     ld1_4h, st1_4h, ld1_2s, ld1_1d, st1_1d, ld2_4h_post_imm, ld2_2s, st2_2s_post_imm,
@@ -7203,6 +7253,22 @@ def asm(name: str, a: list) -> str | None:
         return f"{mn} v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
     if name == "aesimc_16b":
         return f"aesimc v{a[0]}.16b, v{a[1]}.16b"
+    if name == "bic_imm_4h":
+        return f"bic v{a[0]}.4h, #{a[1]}"
+    if name == "bic_imm_8h":
+        return f"bic v{a[0]}.8h, #{a[1]}"
+    if name == "bic_imm_2s":
+        return f"bic v{a[0]}.2s, #{a[1]}, lsl #{a[2]}"
+    if name == "bic_imm_4s":
+        return f"bic v{a[0]}.4s, #{a[1]}, lsl #{a[2]}"
+    if name == "orr_imm_4h":
+        return f"orr v{a[0]}.4h, #{a[1]}"
+    if name == "orr_imm_8h":
+        return f"orr v{a[0]}.8h, #{a[1]}"
+    if name == "orr_imm_2s":
+        return f"orr v{a[0]}.2s, #{a[1]}, lsl #{a[2]}"
+    if name == "orr_imm_4s":
+        return f"orr v{a[0]}.4s, #{a[1]}, lsl #{a[2]}"
     if name == "sha1su1_4s":
         return f"sha1su1 v{a[0]}.4s, v{a[1]}.4s"
     if name in ("sha1c_4s", "sha1p_4s", "sha1m_4s"):
@@ -9535,6 +9601,8 @@ def check_constants(lib: Path) -> int:
         "by_element_4s": ["mul_4s_elt", "mla_4s_elt"],
         "by_element_2s": ["fmla_2s_elt", "fmls_2s_elt"],
         "by_element_8h": ["mul_8h_elt", "mla_8h_elt"],
+        "shifted_imm_8": ["bic_imm_4h", "orr_imm_4h"],
+        "shifted_imm_s": ["bic_imm_2s", "orr_imm_4s"],
         "widening_by_element": ["smlal_4s_h_elt", "sqdmull_4s_h_elt", "sqdmlal_4s_h_elt", "sqdmlsl_4s_h_elt",
         "smlsl_4s_h_elt", "umlal_4s_h_elt", "umlsl_4s_h_elt", "umull_4s_h_elt",
         "umlal2_2d_s_elt", "umlsl2_2d_s_elt", "umull2_2d_s_elt"],
