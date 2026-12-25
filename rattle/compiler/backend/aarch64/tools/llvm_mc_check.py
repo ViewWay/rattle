@@ -3266,6 +3266,19 @@ def scvtf_v_2s(rd, rn):
 def ucvtf_v_2s(rd, rn):
     return _fconv(0x2E21D800, 0x2E21D800, True, rd, rn)
 
+
+
+def fabd_4s(rd, rn, rm):
+    return _vec3(0x6EA0D420, rd, rn, rm)
+
+
+def fabs_2s(rd, rn):
+    return _fconv(0x0EA0F820, 0x0EA0F820, True, rd, rn)
+
+
+def fneg_2s(rd, rn):
+    return _fconv(0x2EA0F820, 0x2EA0F820, True, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -7023,6 +7036,7 @@ MODEL = {f.__name__: f for f in (
     ld2_8h, ld3_8b, ld3_16b, ld3_4h, ld3_8h, ld3_2s, ld3_4s, ld3_2d, ld4_8b, ld4_16b, ld4_4h, ld4_8h, ld4_2s, ld4_4s, ld4_2d, st1_8b, st1_8h, st1_2s, st1_2d, st2_8h,
     fcvtxn_2s_d, fmul_4s_elt,
     scvtf_v_2s, ucvtf_v_2s,
+    fabd_4s, fabs_2s, fneg_2s,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -8074,6 +8088,13 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fabd_4s":
+        return f"fabd v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.4s"
+    if name == "fabs_2s":
+        return f"fabs v{a[0]}.2s, v{a[1]}.2s"
+    if name == "fneg_2s":
+        return f"fneg v{a[0]}.2s, v{a[1]}.2s"
+
     if name == "scvtf_v_2s":
         return f"scvtf v{a[0]}.2s, v{a[1]}.2s"
     if name == "ucvtf_v_2s":

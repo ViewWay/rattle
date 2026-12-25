@@ -9677,6 +9677,24 @@ pub fn ucvtf_v_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x2E21_D800, 0x2E21_D800, true, rd, rn)
 }
 
+// The 4S floating absolute difference and the 2S sign cells,
+// completing the FP misc three-register and unary grids.
+
+/// Encodes `FABD Vd.4S, Vn.4S, Vm.4S`.
+pub fn fabd_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6EA0_D420, rd, rn, rm)
+}
+
+/// Encodes `FABS Vd.2S, Vn.2S`.
+pub fn fabs_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA0_F820, 0x0EA0_F820, true, rd, rn)
+}
+
+/// Encodes `FNEG Vd.2S, Vn.2S`.
+pub fn fneg_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA0_F820, 0x2EA0_F820, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
