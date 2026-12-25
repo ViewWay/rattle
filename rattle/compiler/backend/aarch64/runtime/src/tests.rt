@@ -2,7 +2,8 @@ use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
-    futex_leaf, hello_macos, mmap_anonymous_leaf, raw_clone_leaf,
+    futex_leaf, futex_wait_leaf, futex_wake_leaf, hello_macos,
+    mmap_anonymous_leaf, raw_clone_leaf,
     thread_stack_layout, thread_trampoline, tls_get_leaf, tls_set_leaf,
     signals_block_leaf,
     auxv_page_size_leaf, hello_start, hello_windows_block, svc_0x80,
@@ -250,4 +251,22 @@ fn lays_the_routine_and_argument_below_an_aligned_stack_top() {
     assert_eq!(routine % 16, 0);
     // Nothing fits in a stack smaller than the two words.
     assert_eq!(thread_stack_layout(base, 8), None);
+}
+
+#[test]
+fn assembles_the_futex_wait_and_wake_leaves() {
+    // Both fold the operation and the number; the address and the
+    // expected value (or wake count) ride the convention's registers.
+    assert_eq!(futex_wait_leaf(), Ok(bytes(&[
+            [0x01, 0x00, 0x80, 0xD2],
+            [0x48, 0x0C, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(futex_wake_leaf(), Ok(bytes(&[
+            [0x21, 0x00, 0x80, 0xD2],
+            [0x48, 0x0C, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
 }

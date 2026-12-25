@@ -251,6 +251,36 @@ pub fn thread_stack_layout(stack_base: u64, stack_bytes: u64) -> Option<(u64, u6
     Some((top - 16, top - 8))
 }
 
+/// `FUTEX_WAIT` in the operation field, which `futex_leaf`'s caller
+/// would otherwise place in X1 itself.
+pub const FUTEX_WAIT: u64 = 0;
+
+/// `FUTEX_WAKE` in the operation field.
+pub const FUTEX_WAKE: u64 = 1;
+
+/// A Linux leaf for `futex(addr, FUTEX_WAIT, expected, NULL, 0, 0)`:
+/// the caller passes the word's address in X0 and the value it expects
+/// in X2; the leaf folds the operation and the absent timeout.
+pub fn futex_wait_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(1, 0, FUTEX_WAIT as u16).unwrap());
+    a.emit(movz_x(8, 0, SYS_FUTEX).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for `futex(addr, FUTEX_WAKE, how_many, 0, 0, 0)`: the
+/// caller passes the word's address in X0 and the wake count in X2.
+pub fn futex_wake_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(1, 0, FUTEX_WAKE as u16).unwrap());
+    a.emit(movz_x(8, 0, SYS_FUTEX).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
 /// A Linux entry point: write `MESSAGE` to the standard output, then exit
 /// with status 0. The message follows the code, addressed relative to the PC.
 pub fn hello_start() -> Result<Vec<u8>, AssembleError> {
