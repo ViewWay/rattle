@@ -9886,6 +9886,89 @@ pub fn autibsp() -> [u8; 4] {
     0xd50323ff.to_le_bytes()
 }
 
+// The scalar saturating add and subtract on all four tiles — the
+// cells the vector forms and the sign-change pair were alone with.
+
+/// Encodes `SQADD Bd, Bn, Bm`.
+pub fn sqadd_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5e220c00, rd, rn, rm)
+}
+
+/// Encodes `SQADD Hd, Hn, Hm`.
+pub fn sqadd_h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5e620c00, rd, rn, rm)
+}
+
+/// Encodes `SQADD Sd, Sn, Sm`.
+pub fn sqadd_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5ea20c00, rd, rn, rm)
+}
+
+/// Encodes `SQADD Dd, Dn, Dm`.
+pub fn sqadd_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5ee20c00, rd, rn, rm)
+}
+
+/// Encodes `UQADD Bd, Bn, Bm`.
+pub fn uqadd_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7e220c00, rd, rn, rm)
+}
+
+/// Encodes `UQADD Hd, Hn, Hm`.
+pub fn uqadd_h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7e620c00, rd, rn, rm)
+}
+
+/// Encodes `UQADD Sd, Sn, Sm`.
+pub fn uqadd_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7ea20c00, rd, rn, rm)
+}
+
+/// Encodes `UQADD Dd, Dn, Dm`.
+pub fn uqadd_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7ee20c00, rd, rn, rm)
+}
+
+/// Encodes `SQSUB Bd, Bn, Bm`.
+pub fn sqsub_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5e222c00, rd, rn, rm)
+}
+
+/// Encodes `SQSUB Hd, Hn, Hm`.
+pub fn sqsub_h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5e622c00, rd, rn, rm)
+}
+
+/// Encodes `SQSUB Sd, Sn, Sm`.
+pub fn sqsub_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5ea22c00, rd, rn, rm)
+}
+
+/// Encodes `SQSUB Dd, Dn, Dm`.
+pub fn sqsub_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x5ee22c00, rd, rn, rm)
+}
+
+/// Encodes `UQSUB Bd, Bn, Bm`.
+pub fn uqsub_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7e222c00, rd, rn, rm)
+}
+
+/// Encodes `UQSUB Hd, Hn, Hm`.
+pub fn uqsub_h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7e622c00, rd, rn, rm)
+}
+
+/// Encodes `UQSUB Sd, Sn, Sm`.
+pub fn uqsub_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7ea22c00, rd, rn, rm)
+}
+
+/// Encodes `UQSUB Dd, Dn, Dm`.
+pub fn uqsub_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x7ee22c00, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

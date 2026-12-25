@@ -3402,6 +3402,71 @@ def pacibsp():
 def autibsp():
     return le(0xd50323ff)
 
+
+
+def sqadd_b(rd, rn, rm):
+    return _vec3(0x5e220c00, rd, rn, rm)
+
+
+def sqadd_h(rd, rn, rm):
+    return _vec3(0x5e620c00, rd, rn, rm)
+
+
+def sqadd_s(rd, rn, rm):
+    return _vec3(0x5ea20c00, rd, rn, rm)
+
+
+def sqadd_d(rd, rn, rm):
+    return _vec3(0x5ee20c00, rd, rn, rm)
+
+
+def uqadd_b(rd, rn, rm):
+    return _vec3(0x7e220c00, rd, rn, rm)
+
+
+def uqadd_h(rd, rn, rm):
+    return _vec3(0x7e620c00, rd, rn, rm)
+
+
+def uqadd_s(rd, rn, rm):
+    return _vec3(0x7ea20c00, rd, rn, rm)
+
+
+def uqadd_d(rd, rn, rm):
+    return _vec3(0x7ee20c00, rd, rn, rm)
+
+
+def sqsub_b(rd, rn, rm):
+    return _vec3(0x5e222c00, rd, rn, rm)
+
+
+def sqsub_h(rd, rn, rm):
+    return _vec3(0x5e622c00, rd, rn, rm)
+
+
+def sqsub_s(rd, rn, rm):
+    return _vec3(0x5ea22c00, rd, rn, rm)
+
+
+def sqsub_d(rd, rn, rm):
+    return _vec3(0x5ee22c00, rd, rn, rm)
+
+
+def uqsub_b(rd, rn, rm):
+    return _vec3(0x7e222c00, rd, rn, rm)
+
+
+def uqsub_h(rd, rn, rm):
+    return _vec3(0x7e622c00, rd, rn, rm)
+
+
+def uqsub_s(rd, rn, rm):
+    return _vec3(0x7ea22c00, rd, rn, rm)
+
+
+def uqsub_d(rd, rn, rm):
+    return _vec3(0x7ee22c00, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -7164,6 +7229,7 @@ MODEL = {f.__name__: f for f in (
     shl_d, ssra_d, usra_d,
     bsl_8b, bit_16b, bit_8b, bif_8b,
     bti_c, bti_j, bti_jc, pacibsp, autibsp,
+    sqadd_b, sqadd_h, sqadd_s, sqadd_d, uqadd_b, uqadd_h, uqadd_s, uqadd_d, sqsub_b, sqsub_h, sqsub_s, sqsub_d, uqsub_b, uqsub_h, uqsub_s, uqsub_d,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -8215,6 +8281,39 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "sqadd_b":
+        return f"sqadd b{a[0]}, b{a[1]}, b{a[2]}"
+    if name == "sqadd_h":
+        return f"sqadd h{a[0]}, h{a[1]}, h{a[2]}"
+    if name == "sqadd_s":
+        return f"sqadd s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sqadd_d":
+        return f"sqadd d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "uqadd_b":
+        return f"uqadd b{a[0]}, b{a[1]}, b{a[2]}"
+    if name == "uqadd_h":
+        return f"uqadd h{a[0]}, h{a[1]}, h{a[2]}"
+    if name == "uqadd_s":
+        return f"uqadd s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "uqadd_d":
+        return f"uqadd d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "sqsub_b":
+        return f"sqsub b{a[0]}, b{a[1]}, b{a[2]}"
+    if name == "sqsub_h":
+        return f"sqsub h{a[0]}, h{a[1]}, h{a[2]}"
+    if name == "sqsub_s":
+        return f"sqsub s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sqsub_d":
+        return f"sqsub d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "uqsub_b":
+        return f"uqsub b{a[0]}, b{a[1]}, b{a[2]}"
+    if name == "uqsub_h":
+        return f"uqsub h{a[0]}, h{a[1]}, h{a[2]}"
+    if name == "uqsub_s":
+        return f"uqsub s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "uqsub_d":
+        return f"uqsub d{a[0]}, d{a[1]}, d{a[2]}"
+
     if name == "bti_c":
         return "BTI C"
     if name == "bti_j":
