@@ -27,7 +27,7 @@ use assembler::{Assembler, Label, RelativeOp};
 use inst::{
     COND_VC, COND_VS, add_x, add_x_ext, adds_x, and_x,
     and_x_imm, asr_x, asrv_x, b_cond, b_x,
-    brk0, cbz_x, csinc_x, eor_x, fmov_d_x, fmov_x_d, ldr_b_uimm,
+    brk0, cbz_x, csinc_x, eor_x, fcmp_d, fmov_d_x, fmov_x_d, ldr_b_uimm,
     ldr_h_uimm, ldr_w_uimm, ldr_x_uimm, ldrsw_x, lslv_x,
     lsrv_x, mov_x, movk_x, movz_x, msub_x,
     fadd_d, fdiv_d, fmul_d, fneg_d, fsub_d,
@@ -119,6 +119,15 @@ pub enum FloatOp {
     Div,
 }
 
+/// The comparisons of [`Rvalue::FloatCmp`]: an unordered pair is false
+/// for all three, as FCMP's flags read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FloatCmpOp {
+    Lt,
+    Eq,
+    Gt,
+}
+
 /// The width a value is narrowed to, as `mir::Rvalue::TruncatingCast`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Width {
@@ -153,6 +162,9 @@ pub enum Rvalue {
     /// `left <op> right` on the scalar `D` lanes: `FADD`/`FSUB`/`FMUL`/
     /// `FDIV`, the IEEE-754 binary64 operations with no trapping.
     Float(FloatOp, Operand, Operand),
+    /// `left <op> right` on the scalar `D` lanes: FCMP sets the flags and
+    /// CSET reads one of them, the comparison an unordered pair fails.
+    FloatCmp(FloatCmpOp, Operand, Operand),
     /// An address plus a number of bytes, wrapping: pointer arithmetic.
     Offset(Operand, Operand),
     /// The `width`-bit word at an address, for `width` 8, 16, 32 or 64,
@@ -569,6 +581,22 @@ impl Pass {
                 };
                 self.word(operate(16, 16, 17));
                 self.word(fmov_x_d(9, 16));
+            }
+            Rvalue::FloatCmp(op, left, right) => {
+                self.operand(*left);
+                self.word(mov_x(x10, x9));
+                self.operand(*right);
+                self.word(fmov_d_x(16, 9));
+                self.word(fmov_d_x(17, 10));
+                self.word(fcmp_d(16, 17));
+                // CSET is CSINC against zero with the condition inverted:
+                // GE for Lt, NE for Eq, LE for Gt.
+                let inverted = match op {
+                    FloatCmpOp::Lt => 0xA,
+                    FloatCmpOp::Eq => 0x1,
+                    FloatCmpOp::Gt => 0xD,
+                };
+                self.word(csinc_x(9, 31, 31, inverted));
             }
             Rvalue::Binary(op, left, right) => {
                 self.operand(*left);
