@@ -3,7 +3,7 @@ use super::{
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
     futex_leaf, hello_macos, mmap_anonymous_leaf, raw_clone_leaf,
-    tls_get_leaf, tls_set_leaf,
+    thread_trampoline, tls_get_leaf, tls_set_leaf,
     signals_block_leaf,
     hello_start, hello_windows_block, svc_0x80, syscall6,
     write_leaf,
@@ -203,5 +203,19 @@ fn assembles_the_thread_pointer_leaves() {
     assert_eq!(tls_set_leaf(), Ok(bytes(&[
             [0x40, 0xD0, 0x1B, 0xD5],
             [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_thread_trampoline() {
+    // The routine and its argument come off the child stack's top, and
+    // a falling-off thread exits through the group-exit trap with 0
+    // rather than returning into nothing.
+    assert_eq!(thread_trampoline(), Ok(bytes(&[
+            [0xE1, 0x03, 0x40, 0xF9],
+            [0xE0, 0x07, 0x40, 0xF9],
+            [0x20, 0x00, 0x3F, 0xD6],
+            [0xC8, 0x0B, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
         ])));
 }
