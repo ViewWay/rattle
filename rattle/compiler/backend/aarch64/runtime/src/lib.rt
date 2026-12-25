@@ -235,6 +235,22 @@ pub fn auxv_page_size_leaf() -> Result<Vec<u8>, AssembleError> {
     a.finish()
 }
 
+/// The byte offsets where a thread spawner writes the routine and its
+/// one argument: below the stack top the clone call passes, rounded
+/// down to sixteen — the trampoline reads `[SP]` and `[SP + 8]` from
+/// exactly here. `stack_bytes` is the size of the region the spawner
+/// mapped, and the top is its base plus that size.
+pub fn thread_stack_layout(stack_base: u64, stack_bytes: u64) -> Option<(u64, u64)> {
+    if stack_bytes < 16 {
+        return None;
+    }
+    let top = (stack_base + stack_bytes) & !15;
+    if top < stack_base + 16 || top <= stack_base {
+        return None;
+    }
+    Some((top - 16, top - 8))
+}
+
 /// A Linux entry point: write `MESSAGE` to the standard output, then exit
 /// with status 0. The message follows the code, addressed relative to the PC.
 pub fn hello_start() -> Result<Vec<u8>, AssembleError> {

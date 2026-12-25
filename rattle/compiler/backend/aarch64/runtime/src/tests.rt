@@ -3,7 +3,7 @@ use super::{
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
     futex_leaf, hello_macos, mmap_anonymous_leaf, raw_clone_leaf,
-    thread_trampoline, tls_get_leaf, tls_set_leaf,
+    thread_stack_layout, thread_trampoline, tls_get_leaf, tls_set_leaf,
     signals_block_leaf,
     auxv_page_size_leaf, hello_start, hello_windows_block, svc_0x80,
     syscall6,
@@ -234,4 +234,20 @@ fn assembles_the_auxv_page_size_scan() {
             [0xC1, 0xFF, 0xFF, 0x54], // B.NE top
             [0xC0, 0x03, 0x5F, 0xD6], // RET
         ])));
+}
+
+#[test]
+fn lays_the_routine_and_argument_below_an_aligned_stack_top() {
+    // A page-sized stack at 0x1000_0000: the top is the base plus the
+    // size, the routine sits sixteen bytes below it and the argument
+    // eight bytes below the routine.
+    let base = 0x1000_0000;
+    let (routine, argument) = thread_stack_layout(base, 0x4000).unwrap();
+    assert_eq!(routine, base + 0x4000 - 16);
+    assert_eq!(argument, base + 0x4000 - 8);
+    // A stack that ends mid-line rounds the top down to sixteen.
+    let (routine, _) = thread_stack_layout(base, 0x4008).unwrap();
+    assert_eq!(routine % 16, 0);
+    // Nothing fits in a stack smaller than the two words.
+    assert_eq!(thread_stack_layout(base, 8), None);
 }
