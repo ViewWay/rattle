@@ -60,6 +60,13 @@ if not leaf("tls_set", ["msr tpidr_el0, x0"], 2):
 total += 1
 if not leaf("trampoline", ["ldr x1, [sp]", "ldr x0, [sp, #8]", "blr x1", movz(8, 94), "svc #0"], 5, append=False):
     fails += 1
+
+total += 1
+if not leaf("exit_group", [movz(8, 94), "svc #0"], 3):
+    fails += 1
+total += 1
+if not leaf("exit_thread", [movz(8, 93), "svc #0"], 3):
+    fails += 1
 print("TOTAL:", total, "FAILS:", fails)
 
 import sys
