@@ -40,3 +40,26 @@ subtractive: emit all seventeen commands, packing the six content
 blobs into LINKEDIT after the last real byte (small empty-payload
 forms suffice — a zero-count function-starts, a zero-count data-in-
 code, a minimal symtab pair).
+
+## The prototype round's second layer of facts
+
+Building minimal wrappers from scratch and mutating the unsigned
+reference in place narrowed the requirement further:
+
+1. `otool -l` parses a wrapper the way this file's first table
+   describes, but `codesign`'s own parser is stricter: a chained-
+   fixups blob without the `0x517ED6B2` magic makes codesign report
+   `object file format unrecognized` before validation even begins.
+2. On the real reference, zeroing the `LC_DYSYMTAB` counters and
+   shrinking `LC_SYMTAB` to one symbol still signs. The symbol-table
+   pair tolerates minimization.
+3. Shrinking `LC_DYLD_EXPORTS_TRIE` or `LC_FUNCTION_STARTS` payloads
+   to a single `0x00` byte makes even the real reference fail strict
+   validation — those blobs must carry genuine content: the exports
+   trie must export at least one symbol and the function starts must
+   list real entry offsets.
+4. The wrapper fix is therefore: all seventeen commands, a chained-
+   fixups blob with the magic, an exports trie exporting one symbol,
+   function starts naming the entry, and a symbol table consistent
+   with the trie — the segments' file ranges packed page-aligned and
+   non-overlapping.
