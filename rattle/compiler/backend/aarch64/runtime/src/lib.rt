@@ -18,7 +18,7 @@ mod tests;
 use assembler::{Assembler, AssembleError, RelativeOp};
 use inst::{add_imm_x, blr_x, ldr_x_uimm, movn_x, mov_x, movz_x, ret_x};
 use std::vec::Vec;
-use sys::{svc0, SYS_BRK, SYS_EXIT_GROUP, SYS_MMAP, SYS_WRITE};
+use sys::{svc0, SYS_BRK, SYS_EXIT_GROUP, SYS_FUTEX, SYS_MMAP, SYS_RT_SIGPROCMASK, SYS_WRITE};
 
 /// macOS keeps the BSD numbers on AArch64: `write` is 4 and `exit` is 1 in
 /// xnu's `bsd/kern/syscalls.master`.
@@ -139,6 +139,30 @@ pub fn mmap_anonymous_leaf() -> Result<Vec<u8>, AssembleError> {
 pub fn brk_leaf() -> Result<Vec<u8>, AssembleError> {
     let mut a = Assembler::new();
     a.emit(movz_x(8, 0, SYS_BRK).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for `futex(X0, X1, X2, X3, X4, X5)`: the six arguments
+/// already sit in the calling convention's registers, so the number and
+/// the trap are the whole leaf.
+pub fn futex_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_FUTEX).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for `rt_sigprocmask(SIG_BLOCK, X0, 0, 8)`: the caller
+/// passes the `sigset_t` pointer, `SIGNAL_SET_BYTES` wide.
+pub fn signals_block_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_RT_SIGPROCMASK).unwrap());
+    a.emit(movz_x(1, 0, 0).unwrap()); // SIG_BLOCK
+    a.emit(movz_x(2, 0, 0).unwrap()); // the old set is not wanted
+    a.emit(movz_x(3, 0, SIGNAL_SET_BYTES as u16).unwrap());
     a.emit(svc0());
     a.emit(ret_x(30));
     a.finish()

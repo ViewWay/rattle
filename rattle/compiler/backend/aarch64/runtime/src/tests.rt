@@ -2,7 +2,7 @@ use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
-    hello_macos, mmap_anonymous_leaf,
+    futex_leaf, hello_macos, mmap_anonymous_leaf, signals_block_leaf,
     hello_start, hello_windows_block, svc_0x80, syscall6,
     write_leaf,
 };
@@ -154,6 +154,27 @@ fn assembles_the_page_and_break_leaves() {
     // The break leaf: the number and the trap, nothing else.
     assert_eq!(brk_leaf(), Ok(bytes(&[
             [0xC8, 0x1A, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_futex_and_signal_mask_leaves() {
+    // The futex leaf: the six arguments already sit in the convention's
+    // registers, so the number and the trap are the whole of it.
+    assert_eq!(futex_leaf(), Ok(bytes(&[
+            [0x48, 0x0C, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    // The signal-mask leaf: SIG_BLOCK over the caller's set, the old set
+    // not wanted, the set eight bytes wide.
+    assert_eq!(signals_block_leaf(), Ok(bytes(&[
+            [0xE8, 0x10, 0x80, 0xD2],
+            [0x01, 0x00, 0x80, 0xD2],
+            [0x02, 0x00, 0x80, 0xD2],
+            [0x03, 0x01, 0x80, 0xD2],
             [0x01, 0x00, 0x00, 0xD4],
             [0xC0, 0x03, 0x5F, 0xD6],
         ])));
