@@ -8514,6 +8514,70 @@ pub fn sqxtn_d_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x5EA1_4800, 0x5EA1_4800, true, rd, rn)
 }
 
+/// The FCCMP family folds a compare's four flag bits through a
+/// condition: the encoding packs the condition and the flags in one word.
+fn fccmp(base: u32, rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    if rn > 31 || rm > 31 || nzcv > 15 || cond > 15 {
+        return None;
+    }
+    Some((base | ((rm as u32) << 16) | ((cond as u32) << 12) | ((rn as u32) << 5)
+        | nzcv as u32).to_le_bytes())
+}
+
+// The quiet compare's raise-an-exception twin and the conditional
+// compare and select, the scalar FP compare family's remaining cells.
+
+/// Encodes `FCMPE Sn, Sm`.
+pub fn fcmpe_s(rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_compare(0x1E60_2010, 0x1E20_2010, false, rn, rm)
+}
+
+/// Encodes `FCMPE Dn, Dm`.
+pub fn fcmpe_d(rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_compare(0x1E60_2010, 0x1E60_2010, true, rn, rm)
+}
+
+/// Encodes `FCMPE Sn, #0.0`.
+pub fn fcmpe_s_zero(rn: u8) -> Option<[u8; 4]> {
+    if rn > 31 {
+        return None;
+    }
+    Some((0x1E20_2018 | ((rn as u32) << 5)).to_le_bytes())
+}
+
+/// Encodes `FCMPE Dn, #0.0`.
+pub fn fcmpe_d_zero(rn: u8) -> Option<[u8; 4]> {
+    if rn > 31 {
+        return None;
+    }
+    Some((0x1E60_2018 | ((rn as u32) << 5)).to_le_bytes())
+}
+
+/// Encodes `FSEL Sd, Sn, Sm, cond`.
+pub fn fcsel_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E20_0C00, 0x1E20_0C00, false, rd, rn)
+}
+
+/// Encodes `FCCMP Sn, Sm, #nzcv, cond`.
+pub fn fccmp_s(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    fccmp(0x1E20_0400, rn, rm, nzcv, cond)
+}
+
+/// Encodes `FCCMPE Sn, Sm, #nzcv, cond`.
+pub fn fccmpe_s(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    fccmp(0x1E20_0410, rn, rm, nzcv, cond)
+}
+
+/// Encodes `FCCMP Dn, Dm, #nzcv, cond`.
+pub fn fccmp_d(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    fccmp(0x1E60_0400, rn, rm, nzcv, cond)
+}
+
+/// Encodes `FCCMPE Dn, Dm, #nzcv, cond`.
+pub fn fccmpe_d(rn: u8, rm: u8, nzcv: u8, cond: u8) -> Option<[u8; 4]> {
+    fccmp(0x1E60_0410, rn, rm, nzcv, cond)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

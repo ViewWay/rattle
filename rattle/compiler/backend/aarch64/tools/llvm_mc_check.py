@@ -2498,6 +2498,53 @@ def uqxtn2_8h_s(rd, rn):
 def sqxtn_d_s(rd, rn):
     return _fconv(0x5EA14800, 0x5EA14800, True, rd, rn)
 
+def _fccmp(base, rn, rm, nzcv, cond):
+    if rn > 31 or rm > 31 or nzcv > 15 or cond > 15:
+        return None
+    return le(base | (rm << 16) | (cond << 12) | (rn << 5) | nzcv)
+
+
+def fcmpe_s(rn, rm):
+    return _fcmp(0x1E602010, 0x1E202010, False, rn, rm)
+
+
+def fcmpe_d(rn, rm):
+    return _fcmp(0x1E602010, 0x1E602010, True, rn, rm)
+
+
+def fcmpe_s_zero(rn):
+    if rn > 31:
+        return None
+    return le(0x1E202018 | (rn << 5))
+
+
+def fcmpe_d_zero(rn):
+    if rn > 31:
+        return None
+    return le(0x1E602018 | (rn << 5))
+
+
+def fcsel_s(rd, rn, rm, cond):
+    if rd > 31 or rn > 31 or rm > 31 or cond > 15:
+        return None
+    return le(0x1E200C00 | (rm << 16) | (cond << 12) | (rn << 5) | rd)
+
+
+def fccmp_s(rn, rm, nzcv, cond):
+    return _fccmp(0x1E200400, rn, rm, nzcv, cond)
+
+
+def fccmpe_s(rn, rm, nzcv, cond):
+    return _fccmp(0x1E200410, rn, rm, nzcv, cond)
+
+
+def fccmp_d(rn, rm, nzcv, cond):
+    return _fccmp(0x1E600400, rn, rm, nzcv, cond)
+
+
+def fccmpe_d(rn, rm, nzcv, cond):
+    return _fccmp(0x1E600410, rn, rm, nzcv, cond)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6195,6 +6242,7 @@ MODEL = {f.__name__: f for f in (
     sqrdmlah_4s, sqrdmlah_8h, sqrdmlah_2s, sqrdmlsh_4s, sqrdmlsh_8h, sqrdmlsh_2s, sqrdmlah_4s_elt, sqrdmlsh_4s_elt, sqrdmlah_8h_elt, sqrdmlsh_8h_elt, aesimc_16b,
     sha1su1_4s, sha1c_4s, sha1p_4s, sha1m_4s,
     bic_imm_4h, bic_imm_8h, bic_imm_2s, bic_imm_4s, orr_imm_4h, orr_imm_8h, orr_imm_2s, orr_imm_4s,
+    fcmpe_s, fcmpe_d, fcmpe_s_zero, fcmpe_d_zero, fcsel_s, fccmp_s, fccmpe_s, fccmp_d, fccmpe_d,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
@@ -7254,6 +7302,23 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fcmpe_s":
+        return f"fcmpe s{a[0]}, s{a[1]}"
+    if name == "fcmpe_d":
+        return f"fcmpe d{a[0]}, d{a[1]}"
+    if name == "fcmpe_s_zero":
+        return f"fcmpe s{a[0]}, #0.0"
+    if name == "fcmpe_d_zero":
+        return f"fcmpe d{a[0]}, #0.0"
+    if name == "fcsel_s":
+        return f"fcsel s{a[0]}, s{a[1]}, s{a[2]}, {COND[a[3]]}"
+    if name in ("fccmp_s", "fccmpe_s"):
+        mn = name.split("_")[0]
+        return f"{mn} s{a[0]}, s{a[1]}, #{a[2]}, {COND[a[3]]}"
+    if name in ("fccmp_d", "fccmpe_d"):
+        mn = name.split("_")[0]
+        return f"{mn} d{a[0]}, d{a[1]}, #{a[2]}, {COND[a[3]]}"
+
     if name == "sqneg_16b":
         return f"sqneg v{a[0]}.16b, v{a[1]}.16b"
     if name == "sqneg_2s":
@@ -9003,6 +9068,8 @@ def asm3(name, a):
     if name == "msr_x":
         return f"msr s{a[0]}_{a[1]}_c{a[2]}_c{a[3]}_{a[4]}, {g(a[5])}"
     return None
+
+COND = COND_NAMES
 
 def asm2(name, a):
     if name == "adr_x":
