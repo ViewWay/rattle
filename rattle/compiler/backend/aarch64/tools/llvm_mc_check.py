@@ -2373,6 +2373,43 @@ def fcvtxn_s(rd, rn):
 def fcvtxn2_4s(rd, rn):
     return _fconv(0x6E616820, 0x6E616820, False, rd, rn)
 
+
+
+def sqrdmlah_4s(rd, rn, rm):
+    return _vec3(0x6E808400, rd, rn, rm)
+
+def sqrdmlah_8h(rd, rn, rm):
+    return _vec3(0x6E408400, rd, rn, rm)
+
+def sqrdmlah_2s(rd, rn, rm):
+    return _vec3(0x2E808400, rd, rn, rm)
+
+def sqrdmlsh_4s(rd, rn, rm):
+    return _vec3(0x6E808C00, rd, rn, rm)
+
+def sqrdmlsh_8h(rd, rn, rm):
+    return _vec3(0x6E408C00, rd, rn, rm)
+
+def sqrdmlsh_2s(rd, rn, rm):
+    return _vec3(0x2E808C00, rd, rn, rm)
+
+def sqrdmlah_4s_elt(rd, rn, rm, lane):
+    return _byelt(0x6F80D000, rd, rn, rm, lane)
+
+def sqrdmlsh_4s_elt(rd, rn, rm, lane):
+    return _byelt(0x6F80F000, rd, rn, rm, lane)
+
+def sqrdmlah_8h_elt(rd, rn, rm, lane):
+    return _byelt8h(0x6F40D000, rd, rn, rm, lane)
+
+def sqrdmlsh_8h_elt(rd, rn, rm, lane):
+    return _byelt8h(0x6F40F000, rd, rn, rm, lane)
+
+def aesimc_16b(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x4E287800 | (rn << 5) | rd)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6067,6 +6104,7 @@ MODEL = {f.__name__: f for f in (
     sqxtn_8b_h, sqxtn2_16b_h, umull_8h_b, sqadd_4s, abs_16b, neg_8h, ext_16b,
     faddp_s, faddp_d, fmaxp_s, fmaxp_d, fminp_s, fminp_d, fmaxnmp_s, fmaxnmp_d, fminnmp_s, fminnmp_d, ext_8b,
     frecpe_2s, frecpe_d, frsqrte_2s, frsqrte_s, frsqrte_d, frecpx_s, fcvtxn_s, fcvtxn2_4s,
+    sqrdmlah_4s, sqrdmlah_8h, sqrdmlah_2s, sqrdmlsh_4s, sqrdmlsh_8h, sqrdmlsh_2s, sqrdmlah_4s_elt, sqrdmlsh_4s_elt, sqrdmlah_8h_elt, sqrdmlsh_8h_elt, aesimc_16b,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
     ld1_4h, st1_4h, ld1_2s, ld1_1d, st1_1d, ld2_4h_post_imm, ld2_2s, st2_2s_post_imm,
@@ -7125,6 +7163,26 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "sqrdmlah_4s":
+        return f"sqrdmlah v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.4s"
+    if name == "sqrdmlah_8h":
+        return f"sqrdmlah v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+    if name == "sqrdmlah_2s":
+        return f"sqrdmlah v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "sqrdmlsh_4s":
+        return f"sqrdmlsh v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.4s"
+    if name == "sqrdmlsh_8h":
+        return f"sqrdmlsh v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+    if name == "sqrdmlsh_2s":
+        return f"sqrdmlsh v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name in ("sqrdmlah_4s_elt", "sqrdmlsh_4s_elt"):
+        mn = name.split("_")[0]
+        return f"{mn} v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.s[{a[3]}]"
+    if name in ("sqrdmlah_8h_elt", "sqrdmlsh_8h_elt"):
+        mn = name.split("_")[0]
+        return f"{mn} v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
+    if name == "aesimc_16b":
+        return f"aesimc v{a[0]}.16b, v{a[1]}.16b"
     if name == "frecpe_2s":
         return f"frecpe v{a[0]}.2s, v{a[1]}.2s"
     if name == "frecpe_d":
@@ -9620,7 +9678,7 @@ def main() -> int:
 def assemble(llvm_mc: str, triple: str, line: str, many: bool = False) -> list[int] | None:
     # -mattr=+lse is required to assemble the LSE atomic instructions, and
     # -mattr=+bf16 the BF16 matrix multiply.
-    proc = subprocess.run([llvm_mc, f"-triple={triple}", "-show-encoding", "-mattr=+lse,+bf16,+crypto"],
+    proc = subprocess.run([llvm_mc, f"-triple={triple}", "-show-encoding", "-mattr=+lse,+bf16,+crypto,+rdm"],
                           input=line + "\n", capture_output=True, text=True)
     found = re.findall(r"encoding[:=] ?\[(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+)\]", proc.stdout)
     if proc.returncode != 0 or not found:

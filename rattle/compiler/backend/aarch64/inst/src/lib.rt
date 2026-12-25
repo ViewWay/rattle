@@ -8317,6 +8317,67 @@ pub fn fcvtxn2_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x6E61_6820, 0x6E61_6820, false, rd, rn)
 }
 
+// The rounding doubling saturating multiply-adds, v8.1's RDMA cell,
+// and the AES inverse Mix Columns the encoders' chain lacked.
+
+/// Encodes `SQRDMLAH Vd.4S, Vn.4S, Vm.4S`.
+pub fn sqrdmlah_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E80_8400, rd, rn, rm)
+}
+
+/// Encodes `SQRDMLAH Vd.8H, Vn.8H, Vm.8H`.
+pub fn sqrdmlah_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E40_8400, rd, rn, rm)
+}
+
+/// Encodes `SQRDMLAH Vd.2S, Vn.2S, Vm.2S`.
+pub fn sqrdmlah_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E80_8400, rd, rn, rm)
+}
+
+/// Encodes `SQRDMLSH Vd.4S, Vn.4S, Vm.4S`.
+pub fn sqrdmlsh_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E80_8C00, rd, rn, rm)
+}
+
+/// Encodes `SQRDMLSH Vd.8H, Vn.8H, Vm.8H`.
+pub fn sqrdmlsh_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E40_8C00, rd, rn, rm)
+}
+
+/// Encodes `SQRDMLSH Vd.2S, Vn.2S, Vm.2S`.
+pub fn sqrdmlsh_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E80_8C00, rd, rn, rm)
+}
+
+/// Encodes `SQRDMLAH Vd.4S, Vn.4S, Vm.Sx[lane]`.
+pub fn sqrdmlah_4s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x6F80_D000, rd, rn, rm, lane)
+}
+
+/// Encodes `SQRDMLSH Vd.4S, Vn.4S, Vm.Sx[lane]`.
+pub fn sqrdmlsh_4s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x6F80_F000, rd, rn, rm, lane)
+}
+
+/// Encodes `SQRDMLAH Vd.8H, Vn.8H, Vm.Hx[lane]`.
+pub fn sqrdmlah_8h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_8h(0x6F40_D000, rd, rn, rm, lane)
+}
+
+/// Encodes `SQRDMLSH Vd.8H, Vn.8H, Vm.Hx[lane]`.
+pub fn sqrdmlsh_8h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_8h(0x6F40_F000, rd, rn, rm, lane)
+}
+
+/// Encodes `AESIMC Vd.16B, Vn.16B`, the inverse Mix Columns.
+pub fn aesimc_16b(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4E28_7800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
