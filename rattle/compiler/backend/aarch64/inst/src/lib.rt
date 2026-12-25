@@ -7974,6 +7974,44 @@ pub fn sqdmull2_4s_h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
     widening_by_element(0x4F40_B000, rd, rn, rm, lane)
 }
 
+// The vector round-to-integer cells on the narrow word tile: the
+// scalar tail path's exact-mode rounding.
+
+/// Encodes `FRINTN Vd.2S, Vn.2S`.
+pub fn frintn_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0E21_8800, 0x0E21_8800, false, rd, rn)
+}
+
+/// Encodes `FRINTP Vd.2S, Vn.2S`.
+pub fn frintp_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA1_8800, 0x0EA1_8800, false, rd, rn)
+}
+
+/// Encodes `FRINTM Vd.2S, Vn.2S`.
+pub fn frintm_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0E21_9800, 0x0E21_9800, false, rd, rn)
+}
+
+/// Encodes `FRINTZ Vd.2S, Vn.2S`.
+pub fn frintz_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA1_9800, 0x0EA1_9800, false, rd, rn)
+}
+
+/// Encodes `FRINTA Vd.2S, Vn.2S`.
+pub fn frinta_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2E21_8800, 0x2E21_8800, false, rd, rn)
+}
+
+/// Encodes `FRINTX Vd.2S, Vn.2S`.
+pub fn frintx_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2E21_9800, 0x2E21_9800, false, rd, rn)
+}
+
+/// Encodes `FRINTI Vd.2S, Vn.2S`.
+pub fn frinti_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA1_9800, 0x2EA1_9800, false, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

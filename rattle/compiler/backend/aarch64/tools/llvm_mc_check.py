@@ -2355,6 +2355,27 @@ def frintm_4s(rd, rn):
 def frintn_4s(rd, rn):
     return _fconv(0x4E218800, 0x4E218800, True, rd, rn)
 
+def frintn_2s(rd, rn):
+    return _fconv(0x0E218800, 0x0E218800, False, rd, rn)
+
+def frintp_2s(rd, rn):
+    return _fconv(0x0EA18800, 0x0EA18800, False, rd, rn)
+
+def frintm_2s(rd, rn):
+    return _fconv(0x0E219800, 0x0E219800, False, rd, rn)
+
+def frintz_2s(rd, rn):
+    return _fconv(0x0EA19800, 0x0EA19800, False, rd, rn)
+
+def frinta_2s(rd, rn):
+    return _fconv(0x2E218800, 0x2E218800, False, rd, rn)
+
+def frintx_2s(rd, rn):
+    return _fconv(0x2E219800, 0x2E219800, False, rd, rn)
+
+def frinti_2s(rd, rn):
+    return _fconv(0x2EA19800, 0x2EA19800, False, rd, rn)
+
 
 def fmaxnm_2d(rd, rn, rm):
     return _vec3(0x4E60C400, rd, rn, rm)
@@ -5861,6 +5882,7 @@ MODEL = {f.__name__: f for f in (
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
     fsub_2d,
     frintx_2d, frinti_2d, frinta_4s,
+    frintn_2s, frintp_2s, frintm_2s, frintz_2s, frinta_2s, frintx_2s, frinti_2s,
     fmaxp_4s_pair, fminp_4s_pair,
     sqadd_4h, uqadd_4h, sqsub_4h, uqsub_4h, sqadd_2d, sqsub_2d,
     fcmgt_2d_zero, fcmge_2d, fcmlt_2d_zero,
@@ -7909,6 +7931,20 @@ def asm(name: str, a: list) -> str | None:
     if name in ("addv_h_8h", "sminv_b_8b", "uminv_h_8h", "umaxv_s_4s"):
         mn, dest, arr = name.rsplit("_", 2)
         return f"{mn} {dest}{a[0]}, v{a[1]}.{arr}"
+    if name == "frintn_2s":
+        return f"frintn v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frintp_2s":
+        return f"frintp v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frintm_2s":
+        return f"frintm v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frintz_2s":
+        return f"frintz v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frinta_2s":
+        return f"frinta v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frintx_2s":
+        return f"frintx v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frinti_2s":
+        return f"frinti v{a[0]}.2s, v{a[1]}.2s"
     if name == "frintx_2d":
         return f"frintx v{a[0]}.2d, v{a[1]}.2d"
     if name == "frinti_2d":
