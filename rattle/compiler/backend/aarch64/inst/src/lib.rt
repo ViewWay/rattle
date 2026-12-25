@@ -8733,6 +8733,29 @@ pub fn umin_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x6E60_6C00, rd, rn, rm)
 }
 
+// The unsigned reciprocal estimates, v8.0's own pair beside the
+// FRECPE/FRSQRTE the scalar epilogues use.
+
+/// Encodes `URECPE Vd.4S, Vn.4S`.
+pub fn urecpe_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4EA1_C800, 0x4EA1_C800, true, rd, rn)
+}
+
+/// Encodes `URECPE Vd.2S, Vn.2S`.
+pub fn urecpe_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA1_C800, 0x0EA1_C800, true, rd, rn)
+}
+
+/// Encodes `URSQRTE Vd.4S, Vn.4S`.
+pub fn ursqrte_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6EA1_C800, 0x6EA1_C800, true, rd, rn)
+}
+
+/// Encodes `URSQRTE Vd.2S, Vn.2S`.
+pub fn ursqrte_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA1_C800, 0x2EA1_C800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

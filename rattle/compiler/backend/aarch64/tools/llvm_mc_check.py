@@ -2641,6 +2641,20 @@ def smax_8h(rd, rn, rm):
 def umin_8h(rd, rn, rm):
     return _vec3(0x6E606C00, rd, rn, rm)
 
+
+
+def urecpe_4s(rd, rn):
+    return _fconv(0x4EA1C800, 0x4EA1C800, True, rd, rn)
+
+def urecpe_2s(rd, rn):
+    return _fconv(0x0EA1C800, 0x0EA1C800, True, rd, rn)
+
+def ursqrte_4s(rd, rn):
+    return _fconv(0x6EA1C800, 0x6EA1C800, True, rd, rn)
+
+def ursqrte_2s(rd, rn):
+    return _fconv(0x2EA1C800, 0x2EA1C800, True, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6341,6 +6355,7 @@ MODEL = {f.__name__: f for f in (
     fcmpe_s, fcmpe_d, fcmpe_s_zero, fcmpe_d_zero, fcsel_s, fccmp_s, fccmpe_s, fccmp_d, fccmpe_d,
     ccmp_w, ccmp_w_imm, ccmn_x, ccmn_x_imm, ccmn_w, ccmn_w_imm, fabd_2s, fabd_2d,
     fmax_s, fmax_d, fmin_s, fmin_d, fmaxnm_s, fmaxnm_d, fminnm_s, fminnm_d, fmax_2s, fmin_2s, fmaxnm_2s, fminnm_2s, sdiv_w, udiv_w,
+    urecpe_4s, urecpe_2s, ursqrte_4s, ursqrte_2s,
     smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
@@ -7401,6 +7416,14 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "urecpe_4s":
+        return f"urecpe v{a[0]}.4s, v{a[1]}.4s"
+    if name == "urecpe_2s":
+        return f"urecpe v{a[0]}.2s, v{a[1]}.2s"
+    if name == "ursqrte_4s":
+        return f"ursqrte v{a[0]}.4s, v{a[1]}.4s"
+    if name == "ursqrte_2s":
+        return f"ursqrte v{a[0]}.2s, v{a[1]}.2s"
     if name == "smax_8h":
         return f"smax v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
     if name == "umin_8h":
