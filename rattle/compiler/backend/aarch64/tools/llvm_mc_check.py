@@ -3029,6 +3029,44 @@ def tbx_8b_16b_3reg(rd, rn, rm):
 def tbx_8b_16b_4reg(rd, rn, rm):
     return _vec3(0xe007000, rd, rn, rm)
 
+
+
+def dup_16b_w(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x4e010c00 | (rn << 5) | rd)
+
+
+def dup_8h_w(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x4e020c00 | (rn << 5) | rd)
+
+
+def dup_4h_w(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0xe020c00 | (rn << 5) | rd)
+
+
+def dup_2s_w(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0xe040c00 | (rn << 5) | rd)
+
+
+def dup_2d_x(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x4e080c00 | (rn << 5) | rd)
+
+def ins_vv_1b(rd, rn, rdi, rni):
+    return _ins_elt(1, rd, rn, rdi, rni)
+
+
+def ins_vv_2h(rd, rn, rdi, rni):
+    return _ins_elt(2, rd, rn, rdi, rni)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -4841,7 +4879,7 @@ def _ins_elt(esize, rd, rn, rdi, rni):
     if rdi >= 32 // esize or rni >= 32 // esize:
         return None
     dst = (rdi << shift) | (1 << (shift - 1))
-    src = (rni << shift) & 0xF
+    src = (rni << (shift - 1)) & 0xF
     return le(0x6E000000 | (dst << 16) | (src << 11) | 0x400 | (rn << 5) | rd)
 
 
@@ -6780,6 +6818,7 @@ MODEL = {f.__name__: f for f in (
     sshll_8h_b, ushll_8h_b,
     uzp1_16b, uzp1_8h, uzp1_2s, uzp2_16b, uzp2_4h, uzp2_8h, uzp2_2s,
     tbl_8b_16b_1reg, tbl_8b_16b_2reg, tbl_8b_16b_3reg, tbl_8b_16b_4reg, tbx_8b_16b_1reg, tbx_8b_16b_2reg, tbx_8b_16b_3reg, tbx_8b_16b_4reg,
+    dup_16b_w, dup_8h_w, dup_4h_w, dup_2s_w, dup_2d_x, ins_vv_1b, ins_vv_2h,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -7803,6 +7842,20 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "dup_16b_w":
+        return f"dup v{a[0]}.16B, w{a[1]}"
+    if name == "dup_8h_w":
+        return f"dup v{a[0]}.8H, w{a[1]}"
+    if name == "dup_4h_w":
+        return f"dup v{a[0]}.4H, w{a[1]}"
+    if name == "dup_2s_w":
+        return f"dup v{a[0]}.2S, w{a[1]}"
+    if name == "dup_2d_x":
+        return f"dup v{a[0]}.2D, x{a[1]}"
+    if name == "ins_vv_1b":
+        return f"ins v{a[0]}.b[{a[2]}], v{a[1]}.b[{a[3]}]"
+    if name == "ins_vv_2h":
+        return f"ins v{a[0]}.h[{a[2]}], v{a[1]}.h[{a[3]}]"
     if name == "suqadd_b":
         return f"suqadd b{a[0]}, b{a[1]}"
     if name == "usqadd_b":

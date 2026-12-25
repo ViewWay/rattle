@@ -2888,7 +2888,7 @@ fn ins_element(esize: u32, rd: u8, rn: u8, rd_index: u8, rn_index: u8) -> Option
         return None;
     }
     let dst_imm5 = ((rd_index as u32) << shift) | (1 << (shift - 1));
-    let src_imm4 = ((rn_index as u32) << shift) & 0xF;
+    let src_imm4 = ((rn_index as u32) << (shift - 1)) & 0xF;
     let word = 0x6E00_0000 | (dst_imm5 << 16) | (src_imm4 << 11) | 0x400
         | ((rn as u32) << 5) | rd as u32;
     Some(word.to_le_bytes())
@@ -9357,6 +9357,59 @@ pub fn tbx_8b_16b_3reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
 /// Encodes `TBX Vd.8B, {Vn.16B, Vn+1.16B, Vn+1.16B, Vn+1.16B}, Vm.8B`.
 pub fn tbx_8b_16b_4reg(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0xe007000, rd, rn, rm)
+}
+
+// The remaining general-register duplications and the byte and
+// halfword element insertions, completing the dup and ins grids.
+
+/// Encodes `DUP Vd.16B, Wn`.
+pub fn dup_16b_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4E01_0C00 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `DUP Vd.8H, Wn`.
+pub fn dup_8h_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4E02_0C00 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `DUP Vd.4H, Wn`.
+pub fn dup_4h_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x0E02_0C00 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `DUP Vd.2S, Wn`.
+pub fn dup_2s_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x0E04_0C00 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `DUP Vd.2D, Xn`.
+pub fn dup_2d_x(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4E08_0C00 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `INS Vd.B[dst], Vn.B[src]`.
+pub fn ins_vv_1b(rd: u8, rn: u8, rd_index: u8, rn_index: u8) -> Option<[u8; 4]> {
+    ins_element(1, rd, rn, rd_index, rn_index)
+}
+
+/// Encodes `INS Vd.H[dst], Vn.H[src]`.
+pub fn ins_vv_2h(rd: u8, rn: u8, rd_index: u8, rn_index: u8) -> Option<[u8; 4]> {
+    ins_element(2, rd, rn, rd_index, rn_index)
 }
 
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
