@@ -9649,6 +9649,20 @@ pub fn st2_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
     struct_mult(0x4C00_8400, rt, rn)
 }
 
+// The vector FCVTXN the scalar form was alone with, and the 4S
+// floating-point by-element multiply.
+
+/// Encodes `FCVTXN Vd.2S, Vn.2D`, the vector form the scalar and the
+/// two-form were alone with.
+pub fn fcvtxn_2s_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2E61_6800, 0x2E61_6800, true, rd, rn)
+}
+
+/// Encodes `FMUL Vd.4S, Vn.4S, Vm.S[lane]`.
+pub fn fmul_4s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x4F80_9000, rd, rn, rm, lane)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
