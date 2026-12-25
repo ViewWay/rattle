@@ -30,6 +30,7 @@ use inst::{
     brk0, cbz_x, csinc_x, eor_x, fmov_d_x, fmov_x_d, ldr_b_uimm,
     ldr_h_uimm, ldr_w_uimm, ldr_x_uimm, ldrsw_x, lslv_x,
     lsrv_x, mov_x, movk_x, movz_x, msub_x,
+    fadd_d, fdiv_d, fmul_d, fneg_d, fsub_d,
     sqadd_d, sqsub_d, uqadd_d, uqsub_d,
     mul_x, orn_x, orr_x, ret_x, sbfm_x,
     sdiv_x, smulh_x, str_b_uimm, str_h_uimm, str_w_uimm,
@@ -60,6 +61,8 @@ pub enum Operand {
 pub enum UnaryOp {
     Neg,
     Not,
+    /// The double's sign flip, `FNEG Dd, Dn`.
+    FNeg,
 }
 
 /// The integer binary operators, named as `mir::BinaryOp`; `LShr` is the
@@ -107,6 +110,15 @@ pub enum SaturatingOp {
     Sub,
 }
 
+/// The operations of [`Rvalue::Float`], on the scalar `D` lanes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FloatOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
 /// The width a value is narrowed to, as `mir::Rvalue::TruncatingCast`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Width {
@@ -138,6 +150,9 @@ pub enum Rvalue {
     /// instruction: `SQADD`/`SQSUB` for the signed tile and `UQADD`/`UQSUB`
     /// for the unsigned one, on the scalar 64-bit `D` lanes.
     Saturating(SaturatingOp, bool, Operand, Operand),
+    /// `left <op> right` on the scalar `D` lanes: `FADD`/`FSUB`/`FMUL`/
+    /// `FDIV`, the IEEE-754 binary64 operations with no trapping.
+    Float(FloatOp, Operand, Operand),
     /// An address plus a number of bytes, wrapping: pointer arithmetic.
     Offset(Operand, Operand),
     /// The `width`-bit word at an address, for `width` 8, 16, 32 or 64,
@@ -533,7 +548,27 @@ impl Pass {
                 match op {
                     UnaryOp::Neg => self.word(sub_x(x9, 31, x9)),
                     UnaryOp::Not => self.word(orn_x(x9, 31, x9, 0, 0)),
+                    UnaryOp::FNeg => {
+                        self.word(fmov_d_x(16, 9));
+                        self.word(fneg_d(16, 16));
+                        self.word(fmov_x_d(9, 16));
+                    }
                 }
+            }
+            Rvalue::Float(op, left, right) => {
+                self.operand(*left);
+                self.word(mov_x(x10, x9));
+                self.operand(*right);
+                self.word(fmov_d_x(16, 9));
+                self.word(fmov_d_x(17, 10));
+                let operate = match op {
+                    FloatOp::Add => fadd_d,
+                    FloatOp::Sub => fsub_d,
+                    FloatOp::Mul => fmul_d,
+                    FloatOp::Div => fdiv_d,
+                };
+                self.word(operate(16, 16, 17));
+                self.word(fmov_x_d(9, 16));
             }
             Rvalue::Binary(op, left, right) => {
                 self.operand(*left);
