@@ -19,7 +19,8 @@ use assembler::{Assembler, AssembleError, RelativeOp};
 use inst::{add_imm_x, blr_x, b_cond, cbz_x, ldr_x_post, ldr_x_uimm, movn_x,
     mov_x, movz_x, mrs_tpidr_el0, msr_tpidr_el0, ret_x, sub_imm_x};
 use std::vec::Vec;
-use sys::{svc0, SYS_BRK, SYS_CLONE, SYS_EXIT_GROUP, SYS_FUTEX, SYS_MMAP, SYS_RT_SIGPROCMASK, SYS_WRITE};
+use sys::{svc0, SYS_BRK, SYS_CLONE, SYS_EXIT_GROUP, SYS_FUTEX, SYS_GETRANDOM,
+    SYS_MMAP, SYS_RT_SIGPROCMASK, SYS_SCHED_YIELD, SYS_WRITE};
 
 /// macOS keeps the BSD numbers on AArch64: `write` is 4 and `exit` is 1 in
 /// xnu's `bsd/kern/syscalls.master`.
@@ -276,6 +277,26 @@ pub fn futex_wake_leaf() -> Result<Vec<u8>, AssembleError> {
     let mut a = Assembler::new();
     a.emit(movz_x(1, 0, FUTEX_WAKE as u16).unwrap());
     a.emit(movz_x(8, 0, SYS_FUTEX).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for `getrandom(X0, X1, X2)`: the buffer, its length
+/// and the flags ride the convention's registers, the three words of a
+/// stack canary the loader never supplies.
+pub fn getrandom_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_GETRANDOM).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for `sched_yield()`: the number and the trap.
+pub fn sched_yield_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_SCHED_YIELD).unwrap());
     a.emit(svc0());
     a.emit(ret_x(30));
     a.finish()

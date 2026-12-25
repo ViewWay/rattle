@@ -2,7 +2,8 @@ use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
-    futex_leaf, futex_wait_leaf, futex_wake_leaf, hello_macos,
+    futex_leaf, futex_wait_leaf, futex_wake_leaf, getrandom_leaf,
+    hello_macos, sched_yield_leaf,
     mmap_anonymous_leaf, raw_clone_leaf,
     thread_stack_layout, thread_trampoline, tls_get_leaf, tls_set_leaf,
     signals_block_leaf,
@@ -266,6 +267,23 @@ fn assembles_the_futex_wait_and_wake_leaves() {
     assert_eq!(futex_wake_leaf(), Ok(bytes(&[
             [0x21, 0x00, 0x80, 0xD2],
             [0x48, 0x0C, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_random_and_yield_leaves() {
+    // getrandom: the buffer, its length and the flags ride the
+    // convention's registers; the number and the trap are the leaf.
+    assert_eq!(getrandom_leaf(), Ok(bytes(&[
+            [0xC8, 0x22, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    // sched_yield: the number and the trap.
+    assert_eq!(sched_yield_leaf(), Ok(bytes(&[
+            [0x88, 0x0F, 0x80, 0xD2],
             [0x01, 0x00, 0x00, 0xD4],
             [0xC0, 0x03, 0x5F, 0xD6],
         ])));
