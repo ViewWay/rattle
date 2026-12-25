@@ -3080,6 +3080,91 @@ def addp_8h(rd, rn, rm):
 def uaddlp_8h_16b(rd, rn):
     return le(0x6E202800 | (rn << 5) | rd)
 
+
+
+def ld1r_8h(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d40c400 | (rn << 5) | rt)
+
+
+def ld1r_2s(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0xd40c800 | (rn << 5) | rt)
+
+
+def ld1r_2d(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d40cc00 | (rn << 5) | rt)
+
+
+def ld2r_16b(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d60c000 | (rn << 5) | rt)
+
+
+def ld2r_8h(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d60c400 | (rn << 5) | rt)
+
+
+def ld2r_2d(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d60cc00 | (rn << 5) | rt)
+
+
+def ld3r_16b(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d40e000 | (rn << 5) | rt)
+
+
+def ld3r_8h(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d40e400 | (rn << 5) | rt)
+
+
+def ld3r_4s(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d40e800 | (rn << 5) | rt)
+
+
+def ld3r_2d(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d40ec00 | (rn << 5) | rt)
+
+
+def ld4r_16b(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d60e000 | (rn << 5) | rt)
+
+
+def ld4r_8h(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d60e400 | (rn << 5) | rt)
+
+
+def ld4r_4s(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d60e800 | (rn << 5) | rt)
+
+
+def ld4r_2d(rt, rn):
+    if rt > 30 or rn > 31:
+        return None
+    return le(0x4d60ec00 | (rn << 5) | rt)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6833,6 +6918,7 @@ MODEL = {f.__name__: f for f in (
     tbl_8b_16b_1reg, tbl_8b_16b_2reg, tbl_8b_16b_3reg, tbl_8b_16b_4reg, tbx_8b_16b_1reg, tbx_8b_16b_2reg, tbx_8b_16b_3reg, tbx_8b_16b_4reg,
     dup_16b_w, dup_8h_w, dup_4h_w, dup_2s_w, dup_2d_x, ins_vv_1b, ins_vv_2h,
     addp_2d, addp_8h, uaddlp_8h_16b,
+    ld1r_8h, ld1r_2s, ld1r_2d, ld2r_16b, ld2r_8h, ld2r_2d, ld3r_16b, ld3r_8h, ld3r_4s, ld3r_2d, ld4r_16b, ld4r_8h, ld4r_4s, ld4r_2d,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -7380,6 +7466,34 @@ def asm(name: str, a: list) -> str | None:
         return "ld4r {v%d.4h, v%d.4h, v%d.4h, v%d.4h}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, (a[0] + 3) % 32, sp(a[1]))
     if name == "ld4r_2s":
         return "ld4r {v%d.2s, v%d.2s, v%d.2s, v%d.2s}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, (a[0] + 3) % 32, sp(a[1]))
+    if name == "ld1r_8h":
+        return "ld1r {v%d.8h}, [%s]" % ((a[0] + 0) % 32, sp(a[1]))
+    if name == "ld1r_2s":
+        return "ld1r {v%d.2s}, [%s]" % ((a[0] + 0) % 32, sp(a[1]))
+    if name == "ld1r_2d":
+        return "ld1r {v%d.2d}, [%s]" % ((a[0] + 0) % 32, sp(a[1]))
+    if name == "ld2r_16b":
+        return "ld2r {v%d.16b, v%d.16b}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, sp(a[1]))
+    if name == "ld2r_8h":
+        return "ld2r {v%d.8h, v%d.8h}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, sp(a[1]))
+    if name == "ld2r_2d":
+        return "ld2r {v%d.2d, v%d.2d}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, sp(a[1]))
+    if name == "ld3r_16b":
+        return "ld3r {v%d.16b, v%d.16b, v%d.16b}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, sp(a[1]))
+    if name == "ld3r_8h":
+        return "ld3r {v%d.8h, v%d.8h, v%d.8h}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, sp(a[1]))
+    if name == "ld3r_4s":
+        return "ld3r {v%d.4s, v%d.4s, v%d.4s}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, sp(a[1]))
+    if name == "ld3r_2d":
+        return "ld3r {v%d.2d, v%d.2d, v%d.2d}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, sp(a[1]))
+    if name == "ld4r_16b":
+        return "ld4r {v%d.16b, v%d.16b, v%d.16b, v%d.16b}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, (a[0] + 3) % 32, sp(a[1]))
+    if name == "ld4r_8h":
+        return "ld4r {v%d.8h, v%d.8h, v%d.8h, v%d.8h}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, (a[0] + 3) % 32, sp(a[1]))
+    if name == "ld4r_4s":
+        return "ld4r {v%d.4s, v%d.4s, v%d.4s, v%d.4s}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, (a[0] + 3) % 32, sp(a[1]))
+    if name == "ld4r_2d":
+        return "ld4r {v%d.2d, v%d.2d, v%d.2d, v%d.2d}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, (a[0] + 3) % 32, sp(a[1]))
     if name == "ld4r_1d":
         return "ld4r {v%d.1d, v%d.1d, v%d.1d, v%d.1d}, [%s]" % ((a[0] + 0) % 32, (a[0] + 1) % 32, (a[0] + 2) % 32, (a[0] + 3) % 32, sp(a[1]))
     if name == "ld1_2reg_8b":
@@ -7856,6 +7970,7 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+
     if name == "addp_2d":
         return f"addp v{a[0]}.2d, v{a[1]}.2d, v{a[2]}.2d"
     if name == "addp_8h":

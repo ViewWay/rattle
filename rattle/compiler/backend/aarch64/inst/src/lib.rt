@@ -9430,6 +9430,121 @@ pub fn uaddlp_8h_16b(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x6E20_2800, 0x6E20_2800, true, rd, rn)
 }
 
+// The replicate loads on the tiles the one-register-list forms were
+// alone with, completing the ld*r grids.
+
+/// Encodes `LD1R {Vt}, [Xn]` on the 8h tile.
+pub fn ld1r_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d40c400 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD1R {Vt}, [Xn]` on the 2s tile.
+pub fn ld1r_2s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0xd40c800 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD1R {Vt}, [Xn]` on the 2d tile.
+pub fn ld1r_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d40cc00 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD2R {Vt, V(t+1)}, [Xn]` on the 16b tile.
+pub fn ld2r_16b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d60c000 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD2R {Vt, V(t+1)}, [Xn]` on the 8h tile.
+pub fn ld2r_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d60c400 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD2R {Vt, V(t+1)}, [Xn]` on the 2d tile.
+pub fn ld2r_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d60cc00 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD3R {Vt, V(t+1), V(t+2)}, [Xn]` on the 16b tile.
+pub fn ld3r_16b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d40e000 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD3R {Vt, V(t+1), V(t+2)}, [Xn]` on the 8h tile.
+pub fn ld3r_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d40e400 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD3R {Vt, V(t+1), V(t+2)}, [Xn]` on the 4s tile.
+pub fn ld3r_4s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d40e800 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD3R {Vt, V(t+1), V(t+2)}, [Xn]` on the 2d tile.
+pub fn ld3r_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d40ec00 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD4R {Vt, V(t+1), V(t+2), V(t+3)}, [Xn]` on the 16b tile.
+pub fn ld4r_16b(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d60e000 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD4R {Vt, V(t+1), V(t+2), V(t+3)}, [Xn]` on the 8h tile.
+pub fn ld4r_8h(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d60e400 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD4R {Vt, V(t+1), V(t+2), V(t+3)}, [Xn]` on the 4s tile.
+pub fn ld4r_4s(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d60e800 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LD4R {Vt, V(t+1), V(t+2), V(t+3)}, [Xn]` on the 2d tile.
+pub fn ld4r_2d(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 {
+        return None;
+    }
+    Some((0x4d60ec00 | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
