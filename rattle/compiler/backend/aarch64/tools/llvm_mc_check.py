@@ -2896,6 +2896,47 @@ def sqshrn2_16b_h(rd, rn, shift):
 
 
 
+
+
+def cmgt_4s_zero(rd, rn):
+    return _fconv(0x4EA08800, 0x4EA08800, True, rd, rn)
+
+def cmge_4s_zero(rd, rn):
+    return _fconv(0x6EA08800, 0x6EA08800, True, rd, rn)
+
+def cmeq_8h_zero(rd, rn):
+    return _fconv(0x4E609800, 0x4E609800, True, rd, rn)
+
+def cmgt_8h_zero(rd, rn):
+    return _fconv(0x4E608800, 0x4E608800, True, rd, rn)
+
+def cmge_8h_zero(rd, rn):
+    return _fconv(0x6E608800, 0x6E608800, True, rd, rn)
+
+def cmeq_16b_zero(rd, rn):
+    return _fconv(0x4E209800, 0x4E209800, True, rd, rn)
+
+def cmgt_16b_zero(rd, rn):
+    return _fconv(0x4E208800, 0x4E208800, True, rd, rn)
+
+def cmge_16b_zero(rd, rn):
+    return _fconv(0x6E208800, 0x6E208800, True, rd, rn)
+
+def cmgt_2s_zero(rd, rn):
+    return _fconv(0x0EA08800, 0x0EA08800, True, rd, rn)
+
+def cmge_2s_zero(rd, rn):
+    return _fconv(0x2EA08800, 0x2EA08800, True, rd, rn)
+
+def cmgt_2d_zero(rd, rn):
+    return _fconv(0x4EE08800, 0x4EE08800, True, rd, rn)
+
+def cmle_2d_zero(rd, rn):
+    return _fconv(0x6EE09800, 0x6EE09800, True, rd, rn)
+
+def cmge_2d_zero(rd, rn):
+    return _fconv(0x6EE08800, 0x6EE08800, True, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6602,6 +6643,7 @@ MODEL = {f.__name__: f for f in (
     addhn_2s, addhn2_4s, subhn_4h, subhn2_8h_s, subhn_2s, raddhn_2s, raddhn2_4s, rsubhn_2s, rsubhn2_4s,
     sshl_d, ushl_d, sqshl_d, uqshl_d, sshr_d, ushr_d, srshr_d, urshr_d, sqshlu_d, sri_d, sli_d,
     fmla_2s, fmls_2s, fmls_2d, fadd_2s, fsub_2s, fmulx_2s,
+    cmgt_4s_zero, cmge_4s_zero, cmeq_8h_zero, cmgt_8h_zero, cmge_8h_zero, cmeq_16b_zero, cmgt_16b_zero, cmge_16b_zero, cmgt_2s_zero, cmge_2s_zero, cmgt_2d_zero, cmle_2d_zero, cmge_2d_zero,
     smaxv_h_4h, umaxv_h_4h, sminv_h_4h, uminv_h_4h,
     sqshrn2_16b_h,
     fcmeq_2s, fcmge_2s, fcmgt_2s, fcmeq_2s_zero, fcmlt_2s_zero, fcmle_2s_zero, fcmge_2s_zero, fcmgt_2s_zero, fcmeq_2d_zero,
@@ -7667,6 +7709,32 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "cmgt_4s_zero":
+        return f"cmgt v{a[0]}.4s, v{a[1]}.4s, #0"
+    if name == "cmge_4s_zero":
+        return f"cmge v{a[0]}.4s, v{a[1]}.4s, #0"
+    if name == "cmeq_8h_zero":
+        return f"cmeq v{a[0]}.8h, v{a[1]}.8h, #0"
+    if name == "cmgt_8h_zero":
+        return f"cmgt v{a[0]}.8h, v{a[1]}.8h, #0"
+    if name == "cmge_8h_zero":
+        return f"cmge v{a[0]}.8h, v{a[1]}.8h, #0"
+    if name == "cmeq_16b_zero":
+        return f"cmeq v{a[0]}.16b, v{a[1]}.16b, #0"
+    if name == "cmgt_16b_zero":
+        return f"cmgt v{a[0]}.16b, v{a[1]}.16b, #0"
+    if name == "cmge_16b_zero":
+        return f"cmge v{a[0]}.16b, v{a[1]}.16b, #0"
+    if name == "cmgt_2s_zero":
+        return f"cmgt v{a[0]}.2s, v{a[1]}.2s, #0"
+    if name == "cmge_2s_zero":
+        return f"cmge v{a[0]}.2s, v{a[1]}.2s, #0"
+    if name == "cmgt_2d_zero":
+        return f"cmgt v{a[0]}.2d, v{a[1]}.2d, #0"
+    if name == "cmle_2d_zero":
+        return f"cmle v{a[0]}.2d, v{a[1]}.2d, #0"
+    if name == "cmge_2d_zero":
+        return f"cmge v{a[0]}.2d, v{a[1]}.2d, #0"
     if name == "sqshrn2_16b_h":
         return f"sqshrn2 v{a[0]}.16b, v{a[1]}.8h, #{a[2]}"
 

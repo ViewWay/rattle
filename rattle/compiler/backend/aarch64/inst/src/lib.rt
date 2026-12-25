@@ -9150,6 +9150,74 @@ pub fn sqshrn2_16b_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
     shift_acc(0x4F00_9400, 0x08, rd, rn, shift)
 }
 
+// The integer compares with zero on the grids the equality and
+// less-than forms were alone with.
+
+/// Encodes `CMGT Vd.4S, Vn.4S, #0`.
+pub fn cmgt_4s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4EA0_8800, 0x4EA0_8800, true, rd, rn)
+}
+
+/// Encodes `CMGE Vd.4S, Vn.4S, #0`.
+pub fn cmge_4s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6EA0_8800, 0x6EA0_8800, true, rd, rn)
+}
+
+/// Encodes `CMEQ Vd.8H, Vn.8H, #0`.
+pub fn cmeq_8h_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4E60_9800, 0x4E60_9800, true, rd, rn)
+}
+
+/// Encodes `CMGT Vd.8H, Vn.8H, #0`.
+pub fn cmgt_8h_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4E60_8800, 0x4E60_8800, true, rd, rn)
+}
+
+/// Encodes `CMGE Vd.8H, Vn.8H, #0`.
+pub fn cmge_8h_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6E60_8800, 0x6E60_8800, true, rd, rn)
+}
+
+/// Encodes `CMEQ Vd.16B, Vn.16B, #0`.
+pub fn cmeq_16b_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4E20_9800, 0x4E20_9800, true, rd, rn)
+}
+
+/// Encodes `CMGT Vd.16B, Vn.16B, #0`.
+pub fn cmgt_16b_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4E20_8800, 0x4E20_8800, true, rd, rn)
+}
+
+/// Encodes `CMGE Vd.16B, Vn.16B, #0`.
+pub fn cmge_16b_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6E20_8800, 0x6E20_8800, true, rd, rn)
+}
+
+/// Encodes `CMGT Vd.2S, Vn.2S, #0`.
+pub fn cmgt_2s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA0_8800, 0x0EA0_8800, true, rd, rn)
+}
+
+/// Encodes `CMGE Vd.2S, Vn.2S, #0`.
+pub fn cmge_2s_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA0_8800, 0x2EA0_8800, true, rd, rn)
+}
+
+/// Encodes `CMGT Vd.2D, Vn.2D, #0`.
+pub fn cmgt_2d_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4EE0_8800, 0x4EE0_8800, true, rd, rn)
+}
+
+/// Encodes `CMLE Vd.2D, Vn.2D, #0`.
+pub fn cmle_2d_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6EE0_9800, 0x6EE0_9800, true, rd, rn)
+}
+
+/// Encodes `CMGE Vd.2D, Vn.2D, #0`.
+pub fn cmge_2d_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6EE0_8800, 0x6EE0_8800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
