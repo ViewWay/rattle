@@ -2669,6 +2669,35 @@ def mneg_w(rd, rn, rm):
 def mul_w(rd, rn, rm):
     return _3r(0x1B007C00, rd, rn, rm)
 
+
+
+def addhn_2s(rd, rn, rm):
+    return _vec3(0x0EA04000, rd, rn, rm)
+
+def addhn2_4s(rd, rn, rm):
+    return _vec3(0x4EA04000, rd, rn, rm)
+
+def subhn_4h(rd, rn, rm):
+    return _vec3(0x0E606000, rd, rn, rm)
+
+def subhn2_8h_s(rd, rn, rm):
+    return _vec3(0x4E606000, rd, rn, rm)
+
+def subhn_2s(rd, rn, rm):
+    return _vec3(0x0EA06000, rd, rn, rm)
+
+def raddhn_2s(rd, rn, rm):
+    return _vec3(0x2EA04000, rd, rn, rm)
+
+def raddhn2_4s(rd, rn, rm):
+    return _vec3(0x6EA04000, rd, rn, rm)
+
+def rsubhn_2s(rd, rn, rm):
+    return _vec3(0x2EA06000, rd, rn, rm)
+
+def rsubhn2_4s(rd, rn, rm):
+    return _vec3(0x6EA06000, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6371,6 +6400,7 @@ MODEL = {f.__name__: f for f in (
     fmax_s, fmax_d, fmin_s, fmin_d, fmaxnm_s, fmaxnm_d, fminnm_s, fminnm_d, fmax_2s, fmin_2s, fmaxnm_2s, fminnm_2s, sdiv_w, udiv_w,
     urecpe_4s, urecpe_2s, ursqrte_4s, ursqrte_2s,
     smnegl_x, umnegl_x, mneg_w, mul_w,
+    addhn_2s, addhn2_4s, subhn_4h, subhn2_8h_s, subhn_2s, raddhn_2s, raddhn2_4s, rsubhn_2s, rsubhn2_4s,
     smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
@@ -7431,6 +7461,24 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "addhn_2s":
+        return f"addhn v{a[0]}.2s, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "addhn2_4s":
+        return f"addhn2 v{a[0]}.4s, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "subhn_4h":
+        return f"subhn v{a[0]}.4h, v{a[1]}.4s, v{a[2]}.4s"
+    if name == "subhn2_8h_s":
+        return f"subhn2 v{a[0]}.8h, v{a[1]}.4s, v{a[2]}.4s"
+    if name == "subhn_2s":
+        return f"subhn v{a[0]}.2s, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "raddhn_2s":
+        return f"raddhn v{a[0]}.2s, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "raddhn2_4s":
+        return f"raddhn2 v{a[0]}.4s, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "rsubhn_2s":
+        return f"rsubhn v{a[0]}.2s, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "rsubhn2_4s":
+        return f"rsubhn2 v{a[0]}.4s, v{a[1]}.2d, v{a[2]}.2d"
     if name == "smnegl_x":
         return f"smnegl x{a[0]}, w{a[1]}, w{a[2]}"
     if name == "umnegl_x":

@@ -8778,6 +8778,54 @@ pub fn mul_w(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     data_3r_x(0x1B00_7C00, rd, rn, rm)
 }
 
+// The halving-narrow cells on the grids the existing rounding and
+// subtract forms did not cover.
+
+/// Encodes `ADDHN Vd.2S, Vn.2D, Vm.2D`.
+pub fn addhn_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0EA0_4000, rd, rn, rm)
+}
+
+/// Encodes `ADDHN2 Vd.4S, Vn.2D, Vm.2D`.
+pub fn addhn2_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EA0_4000, rd, rn, rm)
+}
+
+/// Encodes `SUBHN Vd.4H, Vn.4S, Vm.4S`.
+pub fn subhn_4h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E60_6000, rd, rn, rm)
+}
+
+/// Encodes `SUBHN2 Vd.8H, Vn.4S, Vm.4S`.
+pub fn subhn2_8h_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4E60_6000, rd, rn, rm)
+}
+
+/// Encodes `SUBHN Vd.2S, Vn.2D, Vm.2D`.
+pub fn subhn_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0EA0_6000, rd, rn, rm)
+}
+
+/// Encodes `RADDHN Vd.2S, Vn.2D, Vm.2D`.
+pub fn raddhn_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2EA0_4000, rd, rn, rm)
+}
+
+/// Encodes `RADDHN2 Vd.4S, Vn.2D, Vm.2D`.
+pub fn raddhn2_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6EA0_4000, rd, rn, rm)
+}
+
+/// Encodes `RSUBHN Vd.2S, Vn.2D, Vm.2D`.
+pub fn rsubhn_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2EA0_6000, rd, rn, rm)
+}
+
+/// Encodes `RSUBHN2 Vd.4S, Vn.2D, Vm.2D`.
+pub fn rsubhn2_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6EA0_6000, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
