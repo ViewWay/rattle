@@ -8168,6 +8168,49 @@ pub fn fmulx_d_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
     fp_d_lane(0x7FC0_9000, rd, rn, rm, lane)
 }
 
+fn by_element_8h(base: u32, rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || lane > 7 {
+        return None;
+    }
+    let word = base | ((lane & 1) as u32) << 20 | ((lane & 2) as u32) << 20
+        | ((lane >> 2) as u32) << 11 | (((rm & 0xF) as u32) << 16)
+        | (((rm >> 4) as u32) << 20) | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// The integer by-element multiplies on the halfword tile and the last
+// missing word accumulator.
+
+/// Encodes `MUL Vd.8H, Vn.8H, Vm.Hx[lane]`.
+pub fn mul_8h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_8h(0x4F40_8000, rd, rn, rm, lane)
+}
+
+/// Encodes `MLA Vd.8H, Vn.8H, Vm.Hx[lane]`.
+pub fn mla_8h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_8h(0x6F40_0000, rd, rn, rm, lane)
+}
+
+/// Encodes `MLS Vd.8H, Vn.8H, Vm.Hx[lane]`.
+pub fn mls_8h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_8h(0x6F40_4000, rd, rn, rm, lane)
+}
+
+/// Encodes `SQDMULH Vd.8H, Vn.8H, Vm.Hx[lane]`.
+pub fn sqdmulh_8h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_8h(0x4F40_C000, rd, rn, rm, lane)
+}
+
+/// Encodes `SQRDMULH Vd.8H, Vn.8H, Vm.Hx[lane]`.
+pub fn sqrdmulh_8h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_8h(0x4F40_D000, rd, rn, rm, lane)
+}
+
+/// Encodes `MLS Vd.4S, Vn.4S, Vm.Sx[lane]`.
+pub fn mls_4s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x6F80_4000, rd, rn, rm, lane)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

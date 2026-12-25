@@ -100,6 +100,16 @@ fn encodes_the_2d_min_max_and_compare() {
 
 #[test]
 fn encodes_by_element_multiply_broadcasts() {
+assert_eq!(mul_8h_elt(0, 1, 2, 0), Some([0x20, 0x80, 0x42, 0x4F]));
+assert_eq!(mul_8h_elt(0, 1, 2, 2), Some([0x20, 0x80, 0x62, 0x4F]));
+assert_eq!(mul_8h_elt(0, 1, 2, 4), Some([0x20, 0x88, 0x42, 0x4F]));
+assert_eq!(mul_8h_elt(0, 1, 2, 7), Some([0x20, 0x88, 0x72, 0x4F]));
+assert_eq!(mla_8h_elt(0, 1, 2, 2), Some([0x20, 0x00, 0x62, 0x6F]));
+assert_eq!(mls_8h_elt(0, 1, 2, 2), Some([0x20, 0x40, 0x62, 0x6F]));
+assert_eq!(sqdmulh_8h_elt(0, 1, 2, 2), Some([0x20, 0xC0, 0x62, 0x4F]));
+assert_eq!(sqrdmulh_8h_elt(0, 1, 2, 2), Some([0x20, 0xD0, 0x62, 0x4F]));
+assert_eq!(mls_4s_elt(0, 1, 2, 1), Some([0x20, 0x40, 0xA2, 0x6F]));
+assert_eq!(mul_8h_elt(0, 1, 2, 8), None, "an H tile has 8 lanes");
     assert_eq!(mul_4s_elt(0, 1, 2, 0), Some([0x20, 0x80, 0x82, 0x4F]));
     assert_eq!(mul_4s_elt(0, 1, 18, 1), Some([0x20, 0x80, 0xB2, 0x4F]));
     assert_eq!(mul_4s_elt(0, 1, 2, 2), Some([0x20, 0x88, 0x82, 0x4F]));

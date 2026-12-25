@@ -4292,8 +4292,33 @@ def _byelt2s(base, rd, rn, rm, lane):
               | ((rm >> 4) << 20) | (rn << 5) | rd)
 
 
+def _byelt8h(base, rd, rn, rm, lane):
+    if rd > 31 or rn > 31 or rm > 31 or lane > 7:
+        return None
+    return le(base | ((lane & 1) << 20) | ((lane & 2) << 20) | ((lane >> 2) << 11)
+              | ((rm & 0xF) << 16) | ((rm >> 4) << 20) | (rn << 5) | rd)
+
+
 def fmla_4s_elt(rd, rn, rm, lane):
     return _byelt(0x4F801000, rd, rn, rm, lane)
+
+def mul_8h_elt(rd, rn, rm, lane):
+    return _byelt8h(0x4F408000, rd, rn, rm, lane)
+
+def mla_8h_elt(rd, rn, rm, lane):
+    return _byelt8h(0x6F400000, rd, rn, rm, lane)
+
+def mls_8h_elt(rd, rn, rm, lane):
+    return _byelt8h(0x6F404000, rd, rn, rm, lane)
+
+def sqdmulh_8h_elt(rd, rn, rm, lane):
+    return _byelt8h(0x4F40C000, rd, rn, rm, lane)
+
+def sqrdmulh_8h_elt(rd, rn, rm, lane):
+    return _byelt8h(0x4F40D000, rd, rn, rm, lane)
+
+def mls_4s_elt(rd, rn, rm, lane):
+    return _byelt(0x6F804000, rd, rn, rm, lane)
 
 def fmls_4s_elt(rd, rn, rm, lane):
     return _byelt(0x4F805000, rd, rn, rm, lane)
@@ -6032,6 +6057,7 @@ MODEL = {f.__name__: f for f in (
     smlal_2d_s, smlsl_2d_s, smlal2_2d_s,
     mul_4s_elt, mla_4s_elt, fmla_4s_elt, fmls_2d_elt, fmulx_4s_elt,
     fmls_4s_elt, fmla_2s_elt, fmls_2s_elt, fmul_2s_elt, fmulx_2s_elt, fmul_2d_elt, fmla_s_lane, fmls_s_lane, fmul_s_lane, fmulx_s_lane, fmla_d_lane, fmls_d_lane, fmul_d_lane, fmulx_d_lane,
+    mul_8h_elt, mla_8h_elt, mls_8h_elt, sqdmulh_8h_elt, sqrdmulh_8h_elt, mls_4s_elt,
     sqdmulh_4s_elt, sqrdmulh_4s_elt,
     umlal2_2d_s, umlsl_4s_h, umlsl2_2d_s, umull_2d_s, umull2_2d_s, smull_2d_s,
     sqdmlal_2d_s, sqdmulh_2s, sqrdmulh_4s, sqrdmulh_8h, sqsub_2s, sqadd_2s,
@@ -7034,6 +7060,18 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "mul_8h_elt":
+        return f"mul v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
+    if name == "mla_8h_elt":
+        return f"mla v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
+    if name == "mls_8h_elt":
+        return f"mls v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
+    if name == "sqdmulh_8h_elt":
+        return f"sqdmulh v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
+    if name == "sqrdmulh_8h_elt":
+        return f"sqrdmulh v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
+    if name == "mls_4s_elt":
+        return f"mls v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.s[{a[3]}]"
     if name == "fmls_4s_elt":
         return f"fmls v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.s[{a[3]}]"
     if name == "fmla_2s_elt":
@@ -9310,6 +9348,7 @@ def check_constants(lib: Path) -> int:
         "mod_imm": ["movi_4h", "movi_2s", "movi_4s_lsl", "mvni_4s_lsl", "movi_16b"],
         "by_element_4s": ["mul_4s_elt", "mla_4s_elt"],
         "by_element_2s": ["fmla_2s_elt", "fmls_2s_elt"],
+        "by_element_8h": ["mul_8h_elt", "mla_8h_elt"],
         "widening_by_element": ["smlal_4s_h_elt", "sqdmull_4s_h_elt", "sqdmlal_4s_h_elt", "sqdmlsl_4s_h_elt",
         "smlsl_4s_h_elt", "umlal_4s_h_elt", "umlsl_4s_h_elt", "umull_4s_h_elt",
         "umlal2_2d_s_elt", "umlsl2_2d_s_elt", "umull2_2d_s_elt"],
