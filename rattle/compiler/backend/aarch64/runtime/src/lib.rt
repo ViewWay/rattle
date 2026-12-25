@@ -18,7 +18,7 @@ mod tests;
 use assembler::{Assembler, AssembleError, RelativeOp};
 use inst::{add_imm_x, blr_x, ldr_x_uimm, movn_x, mov_x, movz_x, ret_x};
 use std::vec::Vec;
-use sys::{svc0, SYS_BRK, SYS_EXIT_GROUP, SYS_FUTEX, SYS_MMAP, SYS_RT_SIGPROCMASK, SYS_WRITE};
+use sys::{svc0, SYS_BRK, SYS_CLONE, SYS_EXIT_GROUP, SYS_FUTEX, SYS_MMAP, SYS_RT_SIGPROCMASK, SYS_WRITE};
 
 /// macOS keeps the BSD numbers on AArch64: `write` is 4 and `exit` is 1 in
 /// xnu's `bsd/kern/syscalls.master`.
@@ -163,6 +163,18 @@ pub fn signals_block_leaf() -> Result<Vec<u8>, AssembleError> {
     a.emit(movz_x(1, 0, 0).unwrap()); // SIG_BLOCK
     a.emit(movz_x(2, 0, 0).unwrap()); // the old set is not wanted
     a.emit(movz_x(3, 0, SIGNAL_SET_BYTES as u16).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for the raw `clone(flags, stack, parent_tid, child_tid,
+/// tls)` — the five arguments already sit in X0-X4, and both sides of
+/// the fork return through X0: 0 in the child, the child's tid in the
+/// parent. The caller distinguishes the two.
+pub fn raw_clone_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_CLONE).unwrap());
     a.emit(svc0());
     a.emit(ret_x(30));
     a.finish()

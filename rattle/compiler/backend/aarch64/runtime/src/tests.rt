@@ -2,7 +2,8 @@ use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
-    futex_leaf, hello_macos, mmap_anonymous_leaf, signals_block_leaf,
+    futex_leaf, hello_macos, mmap_anonymous_leaf, raw_clone_leaf,
+    signals_block_leaf,
     hello_start, hello_windows_block, svc_0x80, syscall6,
     write_leaf,
 };
@@ -175,6 +176,17 @@ fn assembles_the_futex_and_signal_mask_leaves() {
             [0x01, 0x00, 0x80, 0xD2],
             [0x02, 0x00, 0x80, 0xD2],
             [0x03, 0x01, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_raw_clone_leaf() {
+    // The raw clone: the five arguments already sit in X0-X4, and both
+    // sides of the fork return through X0 for the caller to tell apart.
+    assert_eq!(raw_clone_leaf(), Ok(bytes(&[
+            [0x88, 0x1B, 0x80, 0xD2],
             [0x01, 0x00, 0x00, 0xD4],
             [0xC0, 0x03, 0x5F, 0xD6],
         ])));
