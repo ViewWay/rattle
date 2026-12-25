@@ -1,0 +1,31 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+name: Acceptance battery
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/aarch64-target-validation]
+
+permissions:
+  contents: read
+
+# Its own group: the one-minute gate never queues behind the bootstrap
+# stages that take hours.
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  battery:
+    name: acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install LLVM
+        run: sudo apt-get update && sudo apt-get install -y llvm
+      - name: Run the battery
+        working-directory: rattle/compiler/backend/aarch64
+        run: python3 tools/acceptance_check.py
