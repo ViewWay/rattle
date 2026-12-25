@@ -9412,6 +9412,24 @@ pub fn ins_vv_2h(rd: u8, rn: u8, rd_index: u8, rn_index: u8) -> Option<[u8; 4]> 
     ins_element(2, rd, rn, rd_index, rn_index)
 }
 
+// The pairwise-add cells the 4H/4S grids were alone with, and the
+// unsigned pairwise-long 16B form.
+
+/// Encodes `ADDP Vd.2D, Vn.2D, Vm.2D`.
+pub fn addp_2d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EE2_BC00, rd, rn, rm)
+}
+
+/// Encodes `ADDP Vd.8H, Vn.8H, Vm.8H`.
+pub fn addp_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4E62_BC00, rd, rn, rm)
+}
+
+/// Encodes `UADDLP Vd.8H, Vn.16B`.
+pub fn uaddlp_8h_16b(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6E20_2800, 0x6E20_2800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

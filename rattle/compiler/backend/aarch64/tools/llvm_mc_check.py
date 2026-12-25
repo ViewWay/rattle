@@ -3067,6 +3067,19 @@ def ins_vv_1b(rd, rn, rdi, rni):
 def ins_vv_2h(rd, rn, rdi, rni):
     return _ins_elt(2, rd, rn, rdi, rni)
 
+
+
+def addp_2d(rd, rn, rm):
+    return _vec3(0x4EE2BC00, rd, rn, rm)
+
+
+def addp_8h(rd, rn, rm):
+    return _vec3(0x4E62BC00, rd, rn, rm)
+
+
+def uaddlp_8h_16b(rd, rn):
+    return le(0x6E202800 | (rn << 5) | rd)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6819,6 +6832,7 @@ MODEL = {f.__name__: f for f in (
     uzp1_16b, uzp1_8h, uzp1_2s, uzp2_16b, uzp2_4h, uzp2_8h, uzp2_2s,
     tbl_8b_16b_1reg, tbl_8b_16b_2reg, tbl_8b_16b_3reg, tbl_8b_16b_4reg, tbx_8b_16b_1reg, tbx_8b_16b_2reg, tbx_8b_16b_3reg, tbx_8b_16b_4reg,
     dup_16b_w, dup_8h_w, dup_4h_w, dup_2s_w, dup_2d_x, ins_vv_1b, ins_vv_2h,
+    addp_2d, addp_8h, uaddlp_8h_16b,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -7842,6 +7856,13 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "addp_2d":
+        return f"addp v{a[0]}.2d, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "addp_8h":
+        return f"addp v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+    if name == "uaddlp_8h_16b":
+        return f"uaddlp v{a[0]}.8h, v{a[1]}.16b"
+
     if name == "dup_16b_w":
         return f"dup v{a[0]}.16B, w{a[1]}"
     if name == "dup_8h_w":
