@@ -332,6 +332,101 @@ pub fn executable_with_data(code: &[u8], data: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `SHT_PROGBITS`: a section the program defines.
+pub const SHT_PROGBITS: u32 = 1;
+
+/// `SHT_STRTAB`: a string table.
+pub const SHT_STRTAB: u32 = 3;
+
+/// `SHF_ALLOC | SHF_EXECINSTR`: the code section's flags.
+pub const SHF_ALLOC_EXECUTE: u64 = 0x6;
+
+/// `SHF_ALLOC`: the data section's flags.
+pub const SHF_ALLOC: u64 = 0x2;
+
+/// A static ELF64 that keeps the single load segment of `executable`
+/// and adds the section header table: `.text` over the code, `.data`
+/// over the bytes of `data`, and the section-name string table. The
+/// section headers ride between the program header and the code, and
+/// `e_shoff`/`e_shnum` name them.
+pub fn executable_with_sections(code: &[u8], data: &[u8]) -> Vec<u8> {
+    let names = b"\0.text\0.data\0.shstrtab\0";
+    let strtab_offset = 0u32;
+    let text_name = 1u32;
+    let data_name = 7u32;
+    let shstr_name = 13u32;
+    let headers = (ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES) as u64;
+    let shoff = headers + code.len() as u64 + data.len() as u64;
+    let shnum = 4u16; // null, .text, .data, .shstrtab
+    let shstrtab_index = 3u16;
+    let shentsize = 64u16;
+    let strtab_file_offset = shoff + shnum as u64 * shentsize as u64;
+    let mut out = Vec::new();
+    out.push(0x7F);
+    out.push(b'E');
+    out.push(b'L');
+    out.push(b'F');
+    out.push(2);
+    out.push(1);
+    out.push(1);
+    out.push(0);
+    out.push(0);
+    for _ in 0..7 {
+        out.push(0);
+    }
+    push_u16(&mut out, 2);
+    push_u16(&mut out, EM_AARCH64);
+    push_u32(&mut out, 1);
+    push_u64(&mut out, entry_address(0));
+    push_u64(&mut out, ELF_HEADER_BYTES as u64);
+    push_u64(&mut out, shoff);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, ELF_HEADER_BYTES as u16);
+    push_u16(&mut out, PROGRAM_HEADER_BYTES as u16);
+    push_u16(&mut out, 1); // e_phnum
+    push_u16(&mut out, shentsize);
+    push_u16(&mut out, shnum);
+    push_u16(&mut out, shstrtab_index);
+    push_u32(&mut out, PT_LOAD);
+    push_u32(&mut out, PF_READ_EXECUTE);
+    push_u64(&mut out, 0);
+    push_u64(&mut out, LOAD_ADDRESS);
+    push_u64(&mut out, LOAD_ADDRESS);
+    let filesz = headers + code.len() as u64 + data.len() as u64;
+    push_u64(&mut out, filesz);
+    push_u64(&mut out, filesz);
+    push_u64(&mut out, 0x10000);
+    for byte in code {
+        out.push(*byte);
+    }
+    for byte in data {
+        out.push(*byte);
+    }
+    // Section headers: null, .text, .data, .shstrtab.
+    let mut header = |out: &mut Vec<u8>, name: u32, kind: u32, flags: u64,
+                      offset: u64, size: u64, link: u32, info: u32, align: u64, entsize: u64| {
+        push_u32(out, name);
+        push_u32(out, kind);
+        push_u64(out, flags);
+        push_u64(out, LOAD_ADDRESS + offset as u64);
+        push_u64(out, offset);
+        push_u64(out, size);
+        push_u32(out, link);
+        push_u32(out, info);
+        push_u64(out, align);
+        push_u64(out, entsize);
+    };
+    header(&mut out, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    let text_offset = (ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES) as u64;
+    header(&mut out, text_name, SHT_PROGBITS, SHF_ALLOC_EXECUTE, text_offset, code.len() as u64, 0, 0, 4, 0);
+    header(&mut out, data_name, SHT_PROGBITS, SHF_ALLOC, text_offset + code.len() as u64, data.len() as u64, 0, 0, 8, 0);
+    header(&mut out, shstr_name, SHT_STRTAB, 0, strtab_file_offset, names.len() as u64, 0, 0, 1, 0);
+    for byte in names {
+        out.push(*byte);
+    }
+    out
+}
+
 /// The bytes of `code` placed after the headers of an `executable` built from it.
 pub fn code_offset() -> usize {
     ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES

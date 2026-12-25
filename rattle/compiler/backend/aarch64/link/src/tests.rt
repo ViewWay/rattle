@@ -1,4 +1,4 @@
-use super::{pe_executable_imports,executable_with_data,
+use super::{executable_with_sections,pe_executable_imports,executable_with_data,
     CPU_TYPE_ARM64, ELF_HEADER_BYTES,
     EM_AARCH64, LOAD_ADDRESS, MACHO_PAGE,
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
@@ -333,4 +333,20 @@ fn carries_two_dlls_in_the_import_directory() {
     // The directory carries two descriptors, then the terminator.
     let directory = PE_SECTION_RVA as usize + 16 + 3 * 8 + 2 * 8 + 8;
     assert_eq!(&file[directory + 16 + 20..directory + 16 + 20 + 4], &[0; 4][..]);
+}
+
+#[test]
+fn names_text_and_data_in_the_section_table() {
+    let code = [0x00, 0x00, 0x00, 0xD4]; // BRK #0
+    let data = [0x11, 0x22, 0x33, 0x44];
+    let file = executable_with_sections(&code, &data);
+    let code_offset = 64 + 56;
+    let shoff = code_offset + code.len() + data.len();
+    assert_eq!(&file[40..48], &[(shoff & 0xFF) as u8, ((shoff >> 8) & 0xFF) as u8, 0, 0, 0, 0, 0, 0][..]); // e_shoff
+    assert_eq!(file[58..60], [64, 0]); // e_shentsize
+    assert_eq!(file[60..62], [4, 0]); // e_shnum
+    assert_eq!(file[62..64], [3, 0]); // e_shstrndx
+    // .text covers the code, .data covers the data, .shstrtab the names.
+    assert_eq!(&file[code_offset..code_offset + 4], &code[..]);
+    assert_eq!(&file[code_offset + 4..code_offset + 8], &data[..]);
 }
