@@ -2787,6 +2787,44 @@ def sqneg_d(rd, rn):
 def sqabs_d(rd, rn):
     return _fconv(0x5EE07800, 0x5EE07800, True, rd, rn)
 
+
+
+def fcvtms_x_s(rd, rn):
+    return _fconv(0x9E300000, 0x9E300000, False, rd, rn)
+
+def fcvtns_x_s(rd, rn):
+    return _fconv(0x9E200000, 0x9E200000, False, rd, rn)
+
+def fcvtmu_x_s(rd, rn):
+    return _fconv(0x9E310000, 0x9E310000, False, rd, rn)
+
+def fcvtnu_x_s(rd, rn):
+    return _fconv(0x9E210000, 0x9E210000, False, rd, rn)
+
+def fcvtps_x_s(rd, rn):
+    return _fconv(0x9E280000, 0x9E280000, False, rd, rn)
+
+def fcvtas_x_s(rd, rn):
+    return _fconv(0x9E240000, 0x9E240000, False, rd, rn)
+
+def fcvtau_x_s(rd, rn):
+    return _fconv(0x9E250000, 0x9E250000, False, rd, rn)
+
+def fcvtns_x_d(rd, rn):
+    return _fconv(0x9E600000, 0x9E600000, True, rd, rn)
+
+def fcvtnu_x_d(rd, rn):
+    return _fconv(0x9E610000, 0x9E610000, True, rd, rn)
+
+def fcvtpu_x_d(rd, rn):
+    return _fconv(0x9E690000, 0x9E690000, True, rd, rn)
+
+def scvtf_s_w(rd, rn):
+    return _fconv(0x9E220000, 0x1E220000, False, rd, rn)
+
+def ucvtf_s_w(rd, rn):
+    return _fconv(0x9E230000, 0x1E230000, False, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6518,6 +6556,7 @@ MODEL = {f.__name__: f for f in (
     sqshl_4h, uqshl_4h, sqrshl_4h, uqrshl_4h, sqshlu_4h_b,
     fsqrt_s, fsqrt_d, fcvtzs_w_s, fcvtzu_w_s, fcvtas_w_d, fcvtms_w_s, fcvtpu_w_s,
     fdiv_2s, fdiv_2d, fsqrt_2s, addhn2_8h_s, raddhn2_8h_s, subhn2_4s_d, rsubhn2_8h_s,
+    fcvtms_x_s, fcvtns_x_s, fcvtmu_x_s, fcvtnu_x_s, fcvtps_x_s, fcvtas_x_s, fcvtau_x_s, fcvtns_x_d, fcvtnu_x_d, fcvtpu_x_d, scvtf_s_w, ucvtf_s_w,
     sri_2d, sli_2d, sri_4s, sli_4s, sri_8h, sli_8h, sshl_16b, ushl_16b, srshl_16b,
     urshl_16b,
     umaxp_8h,
@@ -7553,6 +7592,30 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fcvtms_x_s":
+        return f"fcvtms x{a[0]}, s{a[1]}"
+    if name == "fcvtns_x_s":
+        return f"fcvtns x{a[0]}, s{a[1]}"
+    if name == "fcvtmu_x_s":
+        return f"fcvtmu x{a[0]}, s{a[1]}"
+    if name == "fcvtnu_x_s":
+        return f"fcvtnu x{a[0]}, s{a[1]}"
+    if name == "fcvtps_x_s":
+        return f"fcvtps x{a[0]}, s{a[1]}"
+    if name == "fcvtas_x_s":
+        return f"fcvtas x{a[0]}, s{a[1]}"
+    if name == "fcvtau_x_s":
+        return f"fcvtau x{a[0]}, s{a[1]}"
+    if name == "fcvtns_x_d":
+        return f"fcvtns x{a[0]}, d{a[1]}"
+    if name == "fcvtnu_x_d":
+        return f"fcvtnu x{a[0]}, d{a[1]}"
+    if name == "fcvtpu_x_d":
+        return f"fcvtpu x{a[0]}, d{a[1]}"
+    if name == "scvtf_s_w":
+        return f"scvtf s{a[0]}, w{a[1]}"
+    if name == "ucvtf_s_w":
+        return f"ucvtf s{a[0]}, w{a[1]}"
     if name == "sqneg_d":
         return f"sqneg d{a[0]}, d{a[1]}"
     if name == "sqabs_d":

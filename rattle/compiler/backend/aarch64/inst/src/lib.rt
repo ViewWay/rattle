@@ -8965,6 +8965,69 @@ pub fn sqabs_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x5EE0_7800, 0x5EE0_7800, true, rd, rn)
 }
 
+// The X-tile converts on the cells the rounding pair and the
+// FCVTMS/FCVTMU D-forms alone did not cover.
+
+/// Encodes `FCVTMS Xd, Sn`.
+pub fn fcvtms_x_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E30_0000, 0x9E30_0000, false, rd, rn)
+}
+
+/// Encodes `FCVTNS Xd, Sn`.
+pub fn fcvtns_x_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E20_0000, 0x9E20_0000, false, rd, rn)
+}
+
+/// Encodes `FCVTMU Xd, Sn`.
+pub fn fcvtmu_x_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E31_0000, 0x9E31_0000, false, rd, rn)
+}
+
+/// Encodes `FCVTNU Xd, Sn`.
+pub fn fcvtnu_x_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E21_0000, 0x9E21_0000, false, rd, rn)
+}
+
+/// Encodes `FCVTPS Xd, Sn`.
+pub fn fcvtps_x_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E28_0000, 0x9E28_0000, false, rd, rn)
+}
+
+/// Encodes `FCVTAS Xd, Sn`.
+pub fn fcvtas_x_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E24_0000, 0x9E24_0000, false, rd, rn)
+}
+
+/// Encodes `FCVTAU Xd, Sn`.
+pub fn fcvtau_x_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E25_0000, 0x9E25_0000, false, rd, rn)
+}
+
+/// Encodes `FCVTNS Xd, Dn`.
+pub fn fcvtns_x_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E60_0000, 0x9E60_0000, true, rd, rn)
+}
+
+/// Encodes `FCVTNU Xd, Dn`.
+pub fn fcvtnu_x_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E61_0000, 0x9E61_0000, true, rd, rn)
+}
+
+/// Encodes `FCVTPU Xd, Dn`.
+pub fn fcvtpu_x_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E69_0000, 0x9E69_0000, true, rd, rn)
+}
+
+/// Encodes `SCVTF Sd, Wn`.
+pub fn scvtf_s_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E22_0000, 0x9E22_0000, false, rd, rn)
+}
+
+/// Encodes `UCVTF Sd, Wn`.
+pub fn ucvtf_s_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x9E23_0000, 0x9E23_0000, false, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
