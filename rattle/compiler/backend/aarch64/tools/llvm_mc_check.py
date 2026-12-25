@@ -2478,6 +2478,26 @@ def orr_imm_4s(rd, imm8, shift):
         return None
     return le(ORR_4s[shift // 8] | (imm8 >> 5) << 16 | (imm8 & 0x1F) << 5 | rd)
 
+
+
+def sqneg_16b(rd, rn):
+    return _fconv(0x6E207800, 0x6E207800, True, rd, rn)
+
+def sqneg_2s(rd, rn):
+    return _fconv(0x2EA07800, 0x2EA07800, True, rd, rn)
+
+def sqxtun_2s_d(rd, rn):
+    return _fconv(0x2EA12800, 0x2EA12800, True, rd, rn)
+
+def sqxtun2_4s_d(rd, rn):
+    return _fconv(0x6EA12800, 0x6EA12800, True, rd, rn)
+
+def uqxtn2_8h_s(rd, rn):
+    return _fconv(0x6E614800, 0x6E614800, True, rd, rn)
+
+def sqxtn_d_s(rd, rn):
+    return _fconv(0x5EA14800, 0x5EA14800, True, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6175,6 +6195,7 @@ MODEL = {f.__name__: f for f in (
     sqrdmlah_4s, sqrdmlah_8h, sqrdmlah_2s, sqrdmlsh_4s, sqrdmlsh_8h, sqrdmlsh_2s, sqrdmlah_4s_elt, sqrdmlsh_4s_elt, sqrdmlah_8h_elt, sqrdmlsh_8h_elt, aesimc_16b,
     sha1su1_4s, sha1c_4s, sha1p_4s, sha1m_4s,
     bic_imm_4h, bic_imm_8h, bic_imm_2s, bic_imm_4s, orr_imm_4h, orr_imm_8h, orr_imm_2s, orr_imm_4s,
+    sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
     ld1_4h, st1_4h, ld1_2s, ld1_1d, st1_1d, ld2_4h_post_imm, ld2_2s, st2_2s_post_imm,
@@ -7233,6 +7254,18 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "sqneg_16b":
+        return f"sqneg v{a[0]}.16b, v{a[1]}.16b"
+    if name == "sqneg_2s":
+        return f"sqneg v{a[0]}.2s, v{a[1]}.2s"
+    if name == "sqxtun_2s_d":
+        return f"sqxtun v{a[0]}.2s, v{a[1]}.2d"
+    if name == "sqxtun2_4s_d":
+        return f"sqxtun2 v{a[0]}.4s, v{a[1]}.2d"
+    if name == "uqxtn2_8h_s":
+        return f"uqxtn2 v{a[0]}.8h, v{a[1]}.4s"
+    if name == "sqxtn_d_s":
+        return f"sqxtn s{a[0]}, d{a[1]}"
     if name == "sqrdmlah_4s":
         return f"sqrdmlah v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.4s"
     if name == "sqrdmlah_8h":

@@ -8481,6 +8481,39 @@ pub fn orr_imm_4s(rd: u8, imm8: u8, shift: u32) -> Option<[u8; 4]> {
     shifted_imm_s(&ORR_4S_IMM, imm8, shift, rd)
 }
 
+// The saturating-narrowing cells and signed saturating negate on the
+// last missing tiles.
+
+/// Encodes `SQNEG Vd.16B, Vn.16B`.
+pub fn sqneg_16b(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6E20_7800, 0x6E20_7800, true, rd, rn)
+}
+
+/// Encodes `SQNEG Vd.2S, Vn.2S`.
+pub fn sqneg_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA0_7800, 0x2EA0_7800, true, rd, rn)
+}
+
+/// Encodes `SQXTUN Vd.2S, Vn.2D`.
+pub fn sqxtun_2s_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA1_2800, 0x2EA1_2800, true, rd, rn)
+}
+
+/// Encodes `SQXTUN2 Vd.4S, Vn.2D`.
+pub fn sqxtun2_4s_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6EA1_2800, 0x6EA1_2800, true, rd, rn)
+}
+
+/// Encodes `UQXTN2 Vd.8H, Vn.4S`.
+pub fn uqxtn2_8h_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6E61_4800, 0x6E61_4800, true, rd, rn)
+}
+
+/// Encodes `SQXTN Sd, Dn`.
+pub fn sqxtn_d_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5EA1_4800, 0x5EA1_4800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
