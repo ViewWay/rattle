@@ -8211,6 +8211,69 @@ pub fn mls_4s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
     by_element_4s(0x6F80_4000, rd, rn, rm, lane)
 }
 
+// The scalar pairwise reductions, folding a two-element vector into
+// one scalar with each FP operation, and the narrow byte extract.
+
+/// Encodes `FADDP Sd, Vn.2S`.
+pub fn faddp_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E30_D800, 0x7E30_D800, false, rd, rn)
+}
+
+/// Encodes `FADDP Dd, Vn.2D`.
+pub fn faddp_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E70_D800, 0x7E70_D800, false, rd, rn)
+}
+
+/// Encodes `FMAXP Sd, Vn.2S`.
+pub fn fmaxp_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E30_F800, 0x7E30_F800, false, rd, rn)
+}
+
+/// Encodes `FMAXP Dd, Vn.2D`.
+pub fn fmaxp_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E70_F800, 0x7E70_F800, false, rd, rn)
+}
+
+/// Encodes `FMINP Sd, Vn.2S`.
+pub fn fminp_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EB0_F800, 0x7EB0_F800, false, rd, rn)
+}
+
+/// Encodes `FMINP Dd, Vn.2D`.
+pub fn fminp_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EF0_F800, 0x7EF0_F800, false, rd, rn)
+}
+
+/// Encodes `FMAXNMP Sd, Vn.2S`.
+pub fn fmaxnmp_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E30_C800, 0x7E30_C800, false, rd, rn)
+}
+
+/// Encodes `FMAXNMP Dd, Vn.2D`.
+pub fn fmaxnmp_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E70_C800, 0x7E70_C800, false, rd, rn)
+}
+
+/// Encodes `FMINNMP Sd, Vn.2S`.
+pub fn fminnmp_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EB0_C800, 0x7EB0_C800, false, rd, rn)
+}
+
+/// Encodes `FMINNMP Dd, Vn.2D`.
+pub fn fminnmp_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EF0_C800, 0x7EF0_C800, false, rd, rn)
+}
+
+/// Encodes `EXT Vd.8B, Vn.8B, Vm.8B, #index`.
+pub fn ext_8b(rd: u8, rn: u8, rm: u8, index: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || index > 7 {
+        return None;
+    }
+    let word = 0x2E00_2000 | ((index as u32) << 11) | ((rm as u32) << 16)
+        | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

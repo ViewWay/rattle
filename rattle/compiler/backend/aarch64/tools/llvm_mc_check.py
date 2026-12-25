@@ -2310,6 +2310,43 @@ def neg_8h(rd, rn):
     return le(0x6E60B800 | (rn << 5) | rd)
 
 
+
+
+def faddp_s(rd, rn):
+    return _fconv(0x7E30D800, 0x7E30D800, False, rd, rn)
+
+def faddp_d(rd, rn):
+    return _fconv(0x7E70D800, 0x7E70D800, False, rd, rn)
+
+def fmaxp_s(rd, rn):
+    return _fconv(0x7E30F800, 0x7E30F800, False, rd, rn)
+
+def fmaxp_d(rd, rn):
+    return _fconv(0x7E70F800, 0x7E70F800, False, rd, rn)
+
+def fminp_s(rd, rn):
+    return _fconv(0x7EB0F800, 0x7EB0F800, False, rd, rn)
+
+def fminp_d(rd, rn):
+    return _fconv(0x7EF0F800, 0x7EF0F800, False, rd, rn)
+
+def fmaxnmp_s(rd, rn):
+    return _fconv(0x7E30C800, 0x7E30C800, False, rd, rn)
+
+def fmaxnmp_d(rd, rn):
+    return _fconv(0x7E70C800, 0x7E70C800, False, rd, rn)
+
+def fminnmp_s(rd, rn):
+    return _fconv(0x7EB0C800, 0x7EB0C800, False, rd, rn)
+
+def fminnmp_d(rd, rn):
+    return _fconv(0x7EF0C800, 0x7EF0C800, False, rd, rn)
+
+def ext_8b(rd, rn, rm, index):
+    if rd > 31 or rn > 31 or rm > 31 or index > 7:
+        return None
+    return le(0x2E002000 | (index << 11) | (rm << 16) | (rn << 5) | rd)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6002,6 +6039,7 @@ MODEL = {f.__name__: f for f in (
     fcvtzu_v_4s_f, fcvtzs_v_2d_f,
     fmulx_s_scalar, fmulx_d_scalar, facge_4s, facgt_4s, facge_2d, facgt_2d,
     sqxtn_8b_h, sqxtn2_16b_h, umull_8h_b, sqadd_4s, abs_16b, neg_8h, ext_16b,
+    faddp_s, faddp_d, fmaxp_s, fmaxp_d, fminp_s, fminp_d, fmaxnmp_s, fmaxnmp_d, fminnmp_s, fminnmp_d, ext_8b,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
     ld1_4h, st1_4h, ld1_2s, ld1_1d, st1_1d, ld2_4h_post_imm, ld2_2s, st2_2s_post_imm,
@@ -7060,6 +7098,28 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "faddp_s":
+        return f"faddp s{a[0]}, v{a[1]}.2s"
+    if name == "faddp_d":
+        return f"faddp d{a[0]}, v{a[1]}.2d"
+    if name == "fmaxp_s":
+        return f"fmaxp s{a[0]}, v{a[1]}.2s"
+    if name == "fmaxp_d":
+        return f"fmaxp d{a[0]}, v{a[1]}.2d"
+    if name == "fminp_s":
+        return f"fminp s{a[0]}, v{a[1]}.2s"
+    if name == "fminp_d":
+        return f"fminp d{a[0]}, v{a[1]}.2d"
+    if name == "fmaxnmp_s":
+        return f"fmaxnmp s{a[0]}, v{a[1]}.2s"
+    if name == "fmaxnmp_d":
+        return f"fmaxnmp d{a[0]}, v{a[1]}.2d"
+    if name == "fminnmp_s":
+        return f"fminnmp s{a[0]}, v{a[1]}.2s"
+    if name == "fminnmp_d":
+        return f"fminnmp d{a[0]}, v{a[1]}.2d"
+    if name == "ext_8b":
+        return f"ext v{a[0]}.8b, v{a[1]}.8b, v{a[2]}.8b, #{a[3]}"
     if name == "mul_8h_elt":
         return f"mul v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
     if name == "mla_8h_elt":
