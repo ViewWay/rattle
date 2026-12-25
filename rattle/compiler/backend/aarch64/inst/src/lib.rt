@@ -8378,6 +8378,41 @@ pub fn aesimc_16b(rd: u8, rn: u8) -> Option<[u8; 4]> {
     Some((0x4E28_7800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
 }
 
+/// SHA1's choices fold a four-word vector into the Q accumulator: the
+/// encoding writes both a scalar choice register and a vector, in one word.
+fn sha1_quad(base: u32, rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((base | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+// The SHA1 choices the schedule lacked: the parity and majority
+// rounds and both schedule updates.
+
+/// Encodes `SHA1SU1 Vd.4S, Vn.4S`, a two-operand schedule update.
+pub fn sha1su1_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x5E28_1800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SHA1C Qd, Sn, Vm.4S`.
+pub fn sha1c_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    sha1_quad(0x5E00_0000, rd, rn, rm)
+}
+
+/// Encodes `SHA1P Qd, Sn, Vm.4S`.
+pub fn sha1p_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    sha1_quad(0x5E00_1000, rd, rn, rm)
+}
+
+/// Encodes `SHA1M Qd, Sn, Vm.4S`.
+pub fn sha1m_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    sha1_quad(0x5E00_2000, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

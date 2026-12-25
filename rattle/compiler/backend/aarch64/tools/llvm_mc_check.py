@@ -2405,6 +2405,25 @@ def sqrdmlah_8h_elt(rd, rn, rm, lane):
 def sqrdmlsh_8h_elt(rd, rn, rm, lane):
     return _byelt8h(0x6F40F000, rd, rn, rm, lane)
 
+def _sha1q(base, rd, rn, rm):
+    if rd > 31 or rn > 31 or rm > 31:
+        return None
+    return le(base | (rm << 16) | (rn << 5) | rd)
+
+def sha1su1_4s(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x5E281800 | (rn << 5) | rd)
+
+def sha1c_4s(rd, rn, rm):
+    return _sha1q(0x5E000000, rd, rn, rm)
+
+def sha1p_4s(rd, rn, rm):
+    return _sha1q(0x5E001000, rd, rn, rm)
+
+def sha1m_4s(rd, rn, rm):
+    return _sha1q(0x5E002000, rd, rn, rm)
+
 def aesimc_16b(rd, rn):
     if rd > 31 or rn > 31:
         return None
@@ -6105,6 +6124,7 @@ MODEL = {f.__name__: f for f in (
     faddp_s, faddp_d, fmaxp_s, fmaxp_d, fminp_s, fminp_d, fmaxnmp_s, fmaxnmp_d, fminnmp_s, fminnmp_d, ext_8b,
     frecpe_2s, frecpe_d, frsqrte_2s, frsqrte_s, frsqrte_d, frecpx_s, fcvtxn_s, fcvtxn2_4s,
     sqrdmlah_4s, sqrdmlah_8h, sqrdmlah_2s, sqrdmlsh_4s, sqrdmlsh_8h, sqrdmlsh_2s, sqrdmlah_4s_elt, sqrdmlsh_4s_elt, sqrdmlah_8h_elt, sqrdmlsh_8h_elt, aesimc_16b,
+    sha1su1_4s, sha1c_4s, sha1p_4s, sha1m_4s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
     ld1_4h, st1_4h, ld1_2s, ld1_1d, st1_1d, ld2_4h_post_imm, ld2_2s, st2_2s_post_imm,
@@ -7183,6 +7203,11 @@ def asm(name: str, a: list) -> str | None:
         return f"{mn} v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
     if name == "aesimc_16b":
         return f"aesimc v{a[0]}.16b, v{a[1]}.16b"
+    if name == "sha1su1_4s":
+        return f"sha1su1 v{a[0]}.4s, v{a[1]}.4s"
+    if name in ("sha1c_4s", "sha1p_4s", "sha1m_4s"):
+        mn = name.split("_")[0]
+        return f"{mn} q{a[0]}, s{a[1]}, v{a[2]}.4s"
     if name == "frecpe_2s":
         return f"frecpe v{a[0]}.2s, v{a[1]}.2s"
     if name == "frecpe_d":

@@ -127,6 +127,10 @@ assert_eq!(mul_8h_elt(0, 1, 2, 8), None, "an H tile has 8 lanes");
 #[test]
 fn encodes_crypto_digest_and_cipher_rounds() {
     assert_eq!(sha1h(0, 1), Some([0x20, 0x08, 0x28, 0x5E]));
+assert_eq!(sha1su1_4s(0, 1), Some([0x20, 0x18, 0x28, 0x5E]));
+assert_eq!(sha1c_4s(0, 1, 2), Some([0x20, 0x00, 0x02, 0x5E]));
+assert_eq!(sha1p_4s(0, 1, 2), Some([0x20, 0x10, 0x02, 0x5E]));
+assert_eq!(sha1m_4s(0, 1, 2), Some([0x20, 0x20, 0x02, 0x5E]));
     assert_eq!(sha1su0_4s(0, 1, 2), Some([0x20, 0x30, 0x02, 0x5E]));
     assert_eq!(sha256h_4s(0, 1, 2), Some([0x20, 0x40, 0x02, 0x5E]));
     assert_eq!(sha256h2_4s(0, 1, 2), Some([0x20, 0x50, 0x02, 0x5E]));
