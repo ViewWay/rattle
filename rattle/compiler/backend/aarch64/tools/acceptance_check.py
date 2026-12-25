@@ -16,6 +16,7 @@ re-derives the encoder and vector counts and compares them against the
 numbers stated in `README.md` and `GAPS.md`: the documents may not drift
 from what the tools measure.
 """
+import os
 import re
 import shutil
 import subprocess
@@ -95,6 +96,21 @@ def main() -> int:
     else:
         print(f"[PASS] ledger vs documents (README/GAPS state {pub}/{vec})")
     STEPS.append(("ledger vs documents", not drift))
+
+    # 9. Runtime leaves: every generated leaf assembles to the expected
+    #    word count under llvm-mc.
+    if LLVM:
+        runtime = subprocess.run(
+            [sys.executable, str(HERE / "audit_runtime_leaves.py")],
+            capture_output=True, text=True,
+            env={**os.environ, "LLVM_MC": str(LLVM)},
+        )
+        ok9 = runtime.returncode == 0
+        STEPS.append(("runtime leaves vs llvm-mc", ok9))
+        if not ok9:
+            print("[FAIL] runtime leaves vs llvm-mc")
+            print(runtime.stdout[-800:])
+
 
     failed = [name for name, ok in STEPS if not ok]
     print(f"\nacceptance: {len(STEPS) - len(failed)}/{len(STEPS)} passed"
