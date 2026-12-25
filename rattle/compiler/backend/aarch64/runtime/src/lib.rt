@@ -19,9 +19,9 @@ use assembler::{Assembler, AssembleError, RelativeOp};
 use inst::{add_imm_x, blr_x, b_cond, cbz_x, ldr_x_post, ldr_x_uimm, movn_x,
     mov_x, movz_x, mrs_tpidr_el0, msr_tpidr_el0, ret_x, sub_imm_x};
 use std::vec::Vec;
-use sys::{svc0, SYS_BRK, SYS_CLONE, SYS_CLOCK_GETTIME, SYS_EXECVE, SYS_EXIT_GROUP,
-    SYS_FUTEX, SYS_GETPID, SYS_GETRANDOM, SYS_GETTID, SYS_MMAP, SYS_MUNMAP,
-    SYS_RT_SIGPROCMASK, SYS_SCHED_YIELD, SYS_WRITE};
+use sys::{svc0, SYS_BRK, SYS_CLONE, SYS_CLOCK_GETTIME, SYS_CLOSE, SYS_EXECVE,
+    SYS_EXIT_GROUP, SYS_FUTEX, SYS_GETPID, SYS_GETRANDOM, SYS_GETTID, SYS_MMAP,
+    SYS_MUNMAP, SYS_OPENAT, SYS_READ, SYS_RT_SIGPROCMASK, SYS_SCHED_YIELD, SYS_WRITE};
 
 /// macOS keeps the BSD numbers on AArch64: `write` is 4 and `exit` is 1 in
 /// xnu's `bsd/kern/syscalls.master`.
@@ -343,11 +343,47 @@ pub fn munmap_leaf() -> Result<Vec<u8>, AssembleError> {
     a.finish()
 }
 
+/// A Linux leaf for `read(X0, X1, X2)` — fd, buffer, count — straight
+/// through.
+pub fn read_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_READ).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for `close(X0)`.
+pub fn close_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_CLOSE).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
 /// A Linux leaf for `execve(X0, X1, X2)`: the path, the argv and the
 /// envp ride the convention's registers; success never returns.
 pub fn execve_leaf() -> Result<Vec<u8>, AssembleError> {
     let mut a = Assembler::new();
     a.emit(movz_x(8, 0, SYS_EXECVE).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// `AT_FDCWD`, the directory fd `openat` needs to resolve a relative
+/// path against the working directory.
+pub const AT_FDCWD: i64 = -100;
+
+/// A Linux leaf for `openat(AT_FDCWD, X1, X2, 0)`: the caller passes
+/// the path in X1 and the flags in X2, the directory fd folds.
+pub fn openat_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(mov_x(5, 1).unwrap()); // the path: X0 keeps AT_FDCWD, X1 rides
+    a.emit(movn_x(0, 0, 100).unwrap()); // AT_FDCWD
+    a.emit(movz_x(4, 0, 0).unwrap()); // no mode; O_CREAT callers pass their own
+    a.emit(movz_x(8, 0, SYS_OPENAT).unwrap());
     a.emit(svc0());
     a.emit(ret_x(30));
     a.finish()

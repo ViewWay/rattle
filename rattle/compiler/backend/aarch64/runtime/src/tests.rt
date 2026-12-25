@@ -2,7 +2,8 @@ use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
-    clock_monotonic_leaf, execve_leaf, futex_leaf, futex_wait_leaf,
+    close_leaf, clock_monotonic_leaf, execve_leaf, futex_leaf,
+    futex_wait_leaf, openat_leaf, read_leaf,
     futex_wake_leaf, getpid_leaf, getrandom_leaf, gettid_leaf, munmap_leaf,
     hello_macos, sched_yield_leaf,
     mmap_anonymous_leaf, raw_clone_leaf,
@@ -318,6 +319,31 @@ fn assembles_the_clock_process_and_map_leaves() {
         ])));
     assert_eq!(execve_leaf(), Ok(bytes(&[
             [0xA8, 0x1B, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_file_io_leaves() {
+    // openat folds AT_FDCWD into X0 — the caller's path rides X1 and
+    // the flags X2, so a relative path resolves against the working
+    // directory.
+    assert_eq!(openat_leaf(), Ok(bytes(&[
+            [0xE5, 0x03, 0x01, 0xAA],
+            [0x80, 0x0C, 0x80, 0x92],
+            [0x04, 0x00, 0x80, 0xD2],
+            [0x08, 0x07, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(read_leaf(), Ok(bytes(&[
+            [0xE8, 0x07, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(close_leaf(), Ok(bytes(&[
+            [0x28, 0x07, 0x80, 0xD2],
             [0x01, 0x00, 0x00, 0xD4],
             [0xC0, 0x03, 0x5F, 0xD6],
         ])));
