@@ -141,7 +141,9 @@ tests run only in CI. Nothing below is committed yet.
 
 | Step | Status | What exists | What is not done |
 |---|---|---|---|
-| 1. Instruction coverage | done for this slice | `inst`: 1424 encoders, 1501 vectors, every class of section 2 (scalar core, full NEON arithmetic, compare/min-max, saturation, narrowing/widening, shifts, FP select/compare/rounding/convert, reductions, loads/stores, permutations) | an instruction *data model* like `x86/inst`; the remaining FEAT-gated forms (FP16 8H, DOT products) stay out of the baseline |
+| 1. Instruction coverage | done for this slice | `inst`: 1424 encoders, 1501 vectors, every class of section 2 (scalar core, full NEON arithmetic, compare/min-max, saturation, narrowing/widening, shifts, FP select/compare/rounding/convert, reductions, loads/stores, permutations) | an instruction *data model* like `x86/inst`; the remaining FEAT-gated forms (FP16 8H, DOT products) stay out of the baseline; the 64-bit-destination SHLL forms are
+assembled by the ARM grammar but this llvm-mc build rejects them, so
+they stay out too and only SHLL2 is committed |
 | 2. Assembler | done for this slice | `assembler`: labels, references, distances, `TooLarge` and `Unbound` | symbols and relocations between objects, a theory |
 | 3. ABI | rules only | `abi`: the register map, callee-saved, composites by size, and the rules that differ per OS (`PLATFORMS.md`) | argument classification by type (HFAs, HVAs, vectors, 128-bit), FP placement, member layout: each needs the x86-64 `abi/layout` ported |
 | 4. Runtime | entry points only | `sys`, `runtime`: `write`/`exit` leaves and a `syscall` wrapper for Linux; the same for macOS through `SVC #0x80`; a Windows block that calls `KERNEL32.dll` | pages (`mmap`/`brk`), threads, `futex`, signals, the image's tables, anything the x86-64 `runtime` does beyond starting |
