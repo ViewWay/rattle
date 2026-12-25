@@ -4,6 +4,7 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
     TRAMPOLINE_BYTES, code_offset, entry_address, executable,
     forty_two, linux_program_executable, linux_trampoline, macho_code_offset,
+    macos_forty_two_executable,
     macho_executable, macos_program_executable, macos_trampoline, pe_executable,
 };
 use runtime::{
@@ -398,4 +399,19 @@ fn carries_data_in_a_mach_o_data_segment() {
     // The data lands on its own page after __TEXT.
     assert_eq!(&image[0x4000..0x4002], &data[..]);
     assert_eq!(image.len(), 2 * 0x4000 + 12);
+}
+
+#[test]
+fn wraps_forty_two_for_macos() {
+    // The macOS twin: the same six-times-seven program behind the
+    // SVC-#0x80 trampoline, whose exit status is X0 — 42.
+    let image = macos_forty_two_executable();
+    let program = match forty_two() {
+        Ok(program) => program,
+        Err(_) => panic!("6 * 7 compiles"),
+    };
+    assert_eq!(&image[392..404],
+        &[0x03, 0x00, 0x00, 0x94, 0x30, 0x00, 0x80, 0xD2, 0x01, 0x10,
+          0x00, 0xD4][..]);
+    assert_eq!(&image[404..404 + program.len()], &program[..]);
 }

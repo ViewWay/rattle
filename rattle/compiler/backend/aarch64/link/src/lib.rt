@@ -1197,6 +1197,12 @@ fn with_trampoline(trampoline: Vec<u8>, program: &[u8]) -> Vec<u8> {
 }
 
 /// A Linux executable whose exit status is the result of `program`.
+/// A macOS executable whose exit status is the result of `program`,
+/// the macOS twin of `linux_program_executable`.
+pub fn macos_forty_two_executable() -> Vec<u8> {
+    macos_program_executable(&forty_two().unwrap())
+}
+
 pub fn linux_program_executable(program: &[u8]) -> Vec<u8> {
     executable(&with_trampoline(linux_trampoline(), program))
 }
