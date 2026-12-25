@@ -5,6 +5,7 @@ strip the stale signature, re-sign ad hoc, and run. Exits 0 when the
 printout and the exit status both match."""
 import struct
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -91,5 +92,36 @@ def main() -> int:
     return 0 if ok else 1
 
 
+def forty_two_works() -> bool:
+    """Plants the macOS trampoline plus the six-times-seven program in
+    the reference shell and runs it: the exit status must be 42 — the
+    native proof that the trampoline's exit status is X0."""
+    trampoline = [0x94000003, 0xD2800030, 0xD4001001]
+    program = [0xD10083FF, 0xF9000FFE, 0xD28000C9, 0xAA0903EA, 0xD28000E9,
+               0x9B0A7D29, 0xF90003E9, 0xF94003E0, 0xF9400FFE, 0x910083FF,
+               0xD65F03C0]
+    words = trampoline + program
+    with tempfile.TemporaryDirectory(prefix="verify_macho_forty_two.") as tmp:
+        work = Path(tmp)
+        reference = build_reference(work)
+        d = bytearray(reference.read_bytes())
+        entry = entry_off(reference)
+        for i, word in enumerate(words):
+            struct.pack_into("<I", d, entry + 4 * i, word)
+        target = work / "forty_two_planted"
+        target.write_bytes(bytes(d))
+        subprocess.run([CODESIGN, "--remove-signature", str(target)], capture_output=True)
+        r = subprocess.run([CODESIGN, "-s", "-", str(target)], capture_output=True, text=True)
+        if r.returncode != 0:
+            print("codesign:", r.stdout.strip(), r.stderr.strip())
+            return False
+        target.chmod(0o755)
+        run = subprocess.run([str(target)], capture_output=True, text=True, timeout=15)
+        print("forty-two exit:", run.returncode)
+        return run.returncode == 42
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    ok = main() == 0 and forty_two_works()
+    print("PASS" if ok else "FAIL")
+    sys.exit(0 if ok else 1)
