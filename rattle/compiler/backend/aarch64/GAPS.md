@@ -162,7 +162,7 @@ they stay out too and only SHLL2 is committed |
 | The generated files against LLVM's readers: `llvm-readelf`, `otool`, `llvm-readobj --coff-imports`, `llvm-objdump`, `llvm-mc -disassemble` | locally, by the agent | the ELF, Mach-O and PE files parse as intended; the entry points disassemble to the instructions designed |
 | Every listing assembled by `llvm-mc -triple aarch64-linux-gnu -show-encoding`: all 993 vector forms, the 10 label-bearing programs and the 15 generated functions | `tools/llvm_mc_check.py --llvm-mc`, locally, LLVM 23.1.8 | 0 mismatches; 836/836 forms assemble and match |
 | The executables run: the hello programs and the one that exits with 42 | Linux on AArch64, `qemu-aarch64`, Apple silicon, Windows on ARM64 | **not run yet**: the owner's machines |
-| The eight `*_run` targets of the working tree | CI | **not run yet**: they wait for the push |
+| The ten `*_run` targets the bootstrap tests phase runs, `baseline_run` among them | CI | the phase waits for its predecessors; the zero-divisor baseline expectation was rewritten this batch for the prologue the pass has always emitted, so the first green run proves the baseline tests rather than a stale file |
 
 The 87 tests of the eight crates have therefore never been run as Rattle
 code; their expected bytes come from the Python models, which were themselves
