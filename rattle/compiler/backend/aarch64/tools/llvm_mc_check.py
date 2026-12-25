@@ -2588,6 +2588,50 @@ def fabd_2s(rd, rn, rm):
 def fabd_2d(rd, rn, rm):
     return _vec3(0x6EE2D400, rd, rn, rm)
 
+
+
+def fmax_s(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E204800, 0x1E204800, True, rd, rn, rm)
+
+def fmax_d(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E604800, 0x1E604800, True, rd, rn, rm)
+
+def fmin_s(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E205800, 0x1E205800, True, rd, rn, rm)
+
+def fmin_d(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E605800, 0x1E605800, True, rd, rn, rm)
+
+def fmaxnm_s(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E206800, 0x1E206800, True, rd, rn, rm)
+
+def fmaxnm_d(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E606800, 0x1E606800, True, rd, rn, rm)
+
+def fminnm_s(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E207800, 0x1E207800, True, rd, rn, rm)
+
+def fminnm_d(rd: u8, rn: u8, rm: u8):
+    return _fp2(0x1E607800, 0x1E607800, True, rd, rn, rm)
+
+def fmax_2s(rd: u8, rn: u8, rm: u8):
+    return _vec3(0x0E20F400, rd, rn, rm)
+
+def fmin_2s(rd: u8, rn: u8, rm: u8):
+    return _vec3(0x0EA0F400, rd, rn, rm)
+
+def fmaxnm_2s(rd: u8, rn: u8, rm: u8):
+    return _vec3(0x0E20C400, rd, rn, rm)
+
+def fminnm_2s(rd: u8, rn: u8, rm: u8):
+    return _vec3(0x0EA0C400, rd, rn, rm)
+
+def sdiv_w(rd: u8, rn: u8, rm: u8):
+    return _3r(0x1AC00C00, rd, rn, rm)
+
+def udiv_w(rd: u8, rn: u8, rm: u8):
+    return _3r(0x1AC00800, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6287,6 +6331,7 @@ MODEL = {f.__name__: f for f in (
     bic_imm_4h, bic_imm_8h, bic_imm_2s, bic_imm_4s, orr_imm_4h, orr_imm_8h, orr_imm_2s, orr_imm_4s,
     fcmpe_s, fcmpe_d, fcmpe_s_zero, fcmpe_d_zero, fcsel_s, fccmp_s, fccmpe_s, fccmp_d, fccmpe_d,
     ccmp_w, ccmp_w_imm, ccmn_x, ccmn_x_imm, ccmn_w, ccmn_w_imm, fabd_2s, fabd_2d,
+    fmax_s, fmax_d, fmin_s, fmin_d, fmaxnm_s, fmaxnm_d, fminnm_s, fminnm_d, fmax_2s, fmin_2s, fmaxnm_2s, fminnm_2s, sdiv_w, udiv_w,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
@@ -7346,6 +7391,34 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fmax_s":
+        return f"fmax s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "fmax_d":
+        return f"fmax d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "fmin_s":
+        return f"fmin s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "fmin_d":
+        return f"fmin d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "fmaxnm_s":
+        return f"fmaxnm s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "fmaxnm_d":
+        return f"fmaxnm d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "fminnm_s":
+        return f"fminnm s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "fminnm_d":
+        return f"fminnm d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "fmax_2s":
+        return f"fmax v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fmin_2s":
+        return f"fmin v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fmaxnm_2s":
+        return f"fmaxnm v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fminnm_2s":
+        return f"fminnm v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "sdiv_w":
+        return f"sdiv w{a[0]}, w{a[1]}, w{a[2]}"
+    if name == "udiv_w":
+        return f"udiv w{a[0]}, w{a[1]}, w{a[2]}"
     if name == "ccmp_w":
         return f"ccmp w{a[0]}, w{a[1]}, #{a[2]}, {COND[a[3]]}"
     if name == "ccmp_w_imm":

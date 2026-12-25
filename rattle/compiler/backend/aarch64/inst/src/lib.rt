@@ -8648,6 +8648,79 @@ pub fn fabd_2d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x6EE2_D400, rd, rn, rm)
 }
 
+// The FP minimum and maximum on the scalar and narrow-vector tiles,
+// and the 32-bit divisions.
+
+/// Encodes `FMAX Sd, Sn, Sm`.
+pub fn fmax_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E20_4800, 0x1E20_4800, true, rd, rn, rm)
+}
+
+/// Encodes `FMAX Dd, Dn, Dm`.
+pub fn fmax_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E60_4800, 0x1E60_4800, true, rd, rn, rm)
+}
+
+/// Encodes `FMIN Sd, Sn, Sm`.
+pub fn fmin_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E20_5800, 0x1E20_5800, true, rd, rn, rm)
+}
+
+/// Encodes `FMIN Dd, Dn, Dm`.
+pub fn fmin_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E60_5800, 0x1E60_5800, true, rd, rn, rm)
+}
+
+/// Encodes `FMAXNM Sd, Sn, Sm`.
+pub fn fmaxnm_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E20_6800, 0x1E20_6800, true, rd, rn, rm)
+}
+
+/// Encodes `FMAXNM Dd, Dn, Dm`.
+pub fn fmaxnm_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E60_6800, 0x1E60_6800, true, rd, rn, rm)
+}
+
+/// Encodes `FMINNM Sd, Sn, Sm`.
+pub fn fminnm_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E20_7800, 0x1E20_7800, true, rd, rn, rm)
+}
+
+/// Encodes `FMINNM Dd, Dn, Dm`.
+pub fn fminnm_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x1E60_7800, 0x1E60_7800, true, rd, rn, rm)
+}
+
+/// Encodes `FMAX Vd.2S, Vn.2S, Vm.2S`.
+pub fn fmax_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E20_F400, rd, rn, rm)
+}
+
+/// Encodes `FMIN Vd.2S, Vn.2S, Vm.2S`.
+pub fn fmin_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0EA0_F400, rd, rn, rm)
+}
+
+/// Encodes `FMAXNM Vd.2S, Vn.2S, Vm.2S`.
+pub fn fmaxnm_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E20_C400, rd, rn, rm)
+}
+
+/// Encodes `FMINNM Vd.2S, Vn.2S, Vm.2S`.
+pub fn fminnm_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0EA0_C400, rd, rn, rm)
+}
+
+/// Encodes `SDIV Wd, Wn, Wm`.
+pub fn sdiv_w(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x1AC0_0C00, rd, rn, rm)
+}
+
+/// Encodes `UDIV Wd, Wn, Wm`.
+pub fn udiv_w(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    data_3r_x(0x1AC0_0800, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
