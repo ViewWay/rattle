@@ -8864,6 +8864,81 @@ pub fn usubl2_8h_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x6E22_2000, rd, rn, rm)
 }
 
+/// The scalar shifts run on the 64-bit tile only: the register forms
+/// share the vector layout, the immediate forms carry immh:immb and the
+/// rounding, merging and saturating kinds add their bits to the same word.
+fn shift_reg_d(base: u32, rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((base | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+fn shift_imm_d(base: u32, rd: u8, rn: u8, imm6: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || imm6 > 63 {
+        return None;
+    }
+    Some((base | ((imm6 as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+// The scalar shifts, which the vector family's 64-bit tile did not
+// cover by itself.
+
+/// Encodes `SSHL Dd, Dn, Dm`.
+pub fn sshl_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    shift_reg_d(0x5EE0_4400, rd, rn, rm)
+}
+
+/// Encodes `USHL Dd, Dn, Dm`.
+pub fn ushl_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    shift_reg_d(0x7EE0_4400, rd, rn, rm)
+}
+
+/// Encodes `SQSHL Dd, Dn, Dm`.
+pub fn sqshl_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    shift_reg_d(0x5EE0_4C00, rd, rn, rm)
+}
+
+/// Encodes `UQSHL Dd, Dn, Dm`.
+pub fn uqshl_d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    shift_reg_d(0x7EE0_4C00, rd, rn, rm)
+}
+
+/// Encodes `SSHR Dd, Dn, #shift`, the amount from the top through `64`.
+pub fn sshr_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_imm_d(0x5F40_0400, rd, rn, 64 - shift)
+}
+
+/// Encodes `USHR Dd, Dn, #shift`.
+pub fn ushr_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_imm_d(0x7F40_0400, rd, rn, 64 - shift)
+}
+
+/// Encodes `SRSHR Dd, Dn, #shift`.
+pub fn srshr_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_imm_d(0x5F40_2400, rd, rn, 64 - shift)
+}
+
+/// Encodes `URSHR Dd, Dn, #shift`.
+pub fn urshr_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_imm_d(0x7F40_2400, rd, rn, 64 - shift)
+}
+
+/// Encodes `SQSHLU Dd, Dn, #shift`.
+pub fn sqshlu_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_imm_d(0x7F40_6400, rd, rn, shift)
+}
+
+/// Encodes `SRI Dd, Dn, #shift`.
+pub fn sri_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_imm_d(0x7F40_4400, rd, rn, 64 - shift)
+}
+
+/// Encodes `SLI Dd, Dn, #shift`.
+pub fn sli_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_imm_d(0x7F40_5400, rd, rn, shift)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

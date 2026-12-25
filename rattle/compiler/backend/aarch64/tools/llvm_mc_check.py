@@ -2721,6 +2721,50 @@ def usubl_4s_h(rd, rn, rm):
 def usubl2_8h_b(rd, rn, rm):
     return _vec3(0x6E222000, rd, rn, rm)
 
+def _shreg_d(base, rd, rn, rm):
+    if rd > 31 or rn > 31 or rm > 31:
+        return None
+    return le(base | (rm << 16) | (rn << 5) | rd)
+
+
+def _shimm_d(base, rd, rn, imm6):
+    if rd > 31 or rn > 31 or imm6 > 63:
+        return None
+    return le(base | (imm6 << 16) | (rn << 5) | rd)
+
+def sshl_d(rd, rn, rm):
+    return _shreg_d(0x5EE04400, rd, rn, rm)
+
+def ushl_d(rd, rn, rm):
+    return _shreg_d(0x7EE04400, rd, rn, rm)
+
+def sqshl_d(rd, rn, rm):
+    return _shreg_d(0x5EE04C00, rd, rn, rm)
+
+def uqshl_d(rd, rn, rm):
+    return _shreg_d(0x7EE04C00, rd, rn, rm)
+
+def sshr_d(rd, rn, shift):
+    return _shimm_d(0x5F400400, rd, rn, 64 - shift)
+
+def ushr_d(rd, rn, shift):
+    return _shimm_d(0x7F400400, rd, rn, 64 - shift)
+
+def srshr_d(rd, rn, shift):
+    return _shimm_d(0x5F402400, rd, rn, 64 - shift)
+
+def urshr_d(rd, rn, shift):
+    return _shimm_d(0x7F402400, rd, rn, 64 - shift)
+
+def sqshlu_d(rd, rn, shift):
+    return _shimm_d(0x7F406400, rd, rn, shift)
+
+def sri_d(rd, rn, shift):
+    return _shimm_d(0x7F404400, rd, rn, 64 - shift)
+
+def sli_d(rd, rn, shift):
+    return _shimm_d(0x7F405400, rd, rn, shift)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6424,6 +6468,7 @@ MODEL = {f.__name__: f for f in (
     urecpe_4s, urecpe_2s, ursqrte_4s, ursqrte_2s,
     smnegl_x, umnegl_x, mneg_w, mul_w,
     addhn_2s, addhn2_4s, subhn_4h, subhn2_8h_s, subhn_2s, raddhn_2s, raddhn2_4s, rsubhn_2s, rsubhn2_4s,
+    sshl_d, ushl_d, sqshl_d, uqshl_d, sshr_d, ushr_d, srshr_d, urshr_d, sqshlu_d, sri_d, sli_d,
     uaddl_8h_b, uaddl2_8h_b, uaddl_4s_h, ssubl_4s_h, usubl_8h_b, usubl_4s_h, usubl2_8h_b,
     smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
@@ -7485,6 +7530,28 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "sshl_d":
+        return f"sshl d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "ushl_d":
+        return f"ushl d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "sqshl_d":
+        return f"sqshl d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "uqshl_d":
+        return f"uqshl d{a[0]}, d{a[1]}, d{a[2]}"
+    if name == "sshr_d":
+        return f"sshr d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "ushr_d":
+        return f"ushr d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "srshr_d":
+        return f"srshr d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "urshr_d":
+        return f"urshr d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "sqshlu_d":
+        return f"sqshlu d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "sri_d":
+        return f"sri d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "sli_d":
+        return f"sli d{a[0]}, d{a[1]}, #{a[2]}"
     if name == "uaddl_8h_b":
         return f"uaddl v{a[0]}.8h, v{a[1]}.8b, v{a[2]}.8b"
     if name == "uaddl2_8h_b":
