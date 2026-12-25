@@ -7,7 +7,8 @@ use super::{
     aligned_stack_size, integer_argument_register, integer_result_register,
     simd_composite, simd_composite_fits, FieldKind, SimdComposite,
     stack_integer_argument_offset, fp_argument_register,
-    stack_fp_argument_offset, stack_simd_composite_offset, callee_saved, composite_by_reference,
+    stack_fp_argument_offset, stack_simd_composite_offset,
+    int128_argument_registers, stack_int128_argument_offset, callee_saved, composite_by_reference,
     passed_composite_size, red_zone_bytes, reserves_platform_register, stack_argument_alignment,
     aligns_register_pairs, caller_extends_narrow_arguments, variadic_arguments, Platform, Variadic,
     FIRST_CALLEE_SAVED, FRAME_POINTER_REGISTER, INDIRECT_RESULT_REGISTER, LAST_CALLEE_SAVED,
@@ -159,4 +160,22 @@ fn places_fp_arguments_in_v0_to_v7_and_later_ones_on_the_stack() {
     assert_eq!(stack_simd_composite_offset(8, 2), Some(0));
     assert_eq!(stack_simd_composite_offset(9, 2), Some(8));
     assert_eq!(stack_simd_composite_offset(8, 0), None);
+}
+
+#[test]
+fn places_int128_arguments_in_even_register_pairs() {
+    // Each argument takes the next even register pair: an odd index
+    // skips the lone odd register its index names, and a start whose
+    // partner would pass X7 sends the argument to the stack.
+    assert_eq!(int128_argument_registers(0), Some((0, 1)));
+    assert_eq!(int128_argument_registers(1), Some((2, 3)));
+    assert_eq!(int128_argument_registers(2), Some((2, 3)));
+    assert_eq!(int128_argument_registers(3), Some((4, 5)));
+    assert_eq!(int128_argument_registers(4), Some((4, 5)));
+    assert_eq!(int128_argument_registers(5), Some((6, 7)));
+    assert_eq!(int128_argument_registers(6), Some((6, 7)));
+    assert_eq!(int128_argument_registers(7), None);
+    assert_eq!(stack_int128_argument_offset(8), Some(0));
+    assert_eq!(stack_int128_argument_offset(9), Some(16));
+    assert_eq!(stack_int128_argument_offset(10), Some(16));
 }

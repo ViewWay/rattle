@@ -279,3 +279,26 @@ pub fn stack_simd_composite_offset(index: u32, slots: u32) -> Option<u32> {
     }
     index.checked_sub(8)?.checked_mul(8)
 }
+
+/// The register pair a 128-bit integer argument travels in: AAPCS64
+/// places it in two consecutive X registers and starts at an even one,
+/// so a lone odd register is skipped and the pair must still end by X7.
+/// Later arguments use the stack offsets.
+pub fn int128_argument_registers(index: u8) -> Option<(u8, u8)> {
+    if index >= 8 {
+        return None;
+    }
+    let start = if index % 2 == 0 { index } else { index + 1 };
+    if start + 1 > 7 {
+        return None;
+    }
+    Some((start, start + 1))
+}
+
+/// The byte offset of a 128-bit integer argument on the stack: two
+/// consecutive 8-byte slots, 16-byte aligned by the slot's index.
+pub fn stack_int128_argument_offset(index: u32) -> Option<u32> {
+    let slots = index.checked_sub(8)?;
+    let aligned = slots.checked_add(slots % 2)?;
+    Some(aligned.checked_mul(8)?)
+}
