@@ -9142,6 +9142,14 @@ pub fn uminv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
 }
 }
 
+// The 16-byte narrowing shifts the signed and unsigned-unsigned
+// grids were missing, with UQSHRUN's U bit and no rounding.
+
+/// Encodes `SQSHRN2 Vd.16B, Vn.8H, #shift`.
+pub fn sqshrn2_16b_h(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    shift_acc(0x4F00_9400, 0x08, rd, rn, shift)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

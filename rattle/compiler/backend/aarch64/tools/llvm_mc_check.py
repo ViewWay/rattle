@@ -2888,6 +2888,14 @@ def sminv_h_4h(rd, rn):
 def uminv_h_4h(rd, rn):
     return _fconv(0x2E71A800, 0x2E71A800, True, rd, rn)
 
+
+
+def sqshrn2_16b_h(rd, rn, shift):
+    return _shacc2(0x4F009400, 0x08, rd, rn, shift)
+
+
+
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6595,6 +6603,7 @@ MODEL = {f.__name__: f for f in (
     sshl_d, ushl_d, sqshl_d, uqshl_d, sshr_d, ushr_d, srshr_d, urshr_d, sqshlu_d, sri_d, sli_d,
     fmla_2s, fmls_2s, fmls_2d, fadd_2s, fsub_2s, fmulx_2s,
     smaxv_h_4h, umaxv_h_4h, sminv_h_4h, uminv_h_4h,
+    sqshrn2_16b_h,
     fcmeq_2s, fcmge_2s, fcmgt_2s, fcmeq_2s_zero, fcmlt_2s_zero, fcmle_2s_zero, fcmge_2s_zero, fcmgt_2s_zero, fcmeq_2d_zero,
     uaddl_8h_b, uaddl2_8h_b, uaddl_4s_h, ssubl_4s_h, usubl_8h_b, usubl_4s_h, usubl2_8h_b,
     smax_8h, umin_8h,
@@ -7658,6 +7667,9 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "sqshrn2_16b_h":
+        return f"sqshrn2 v{a[0]}.16b, v{a[1]}.8h, #{a[2]}"
+
     if name == "smaxv_h_4h":
         return f"smaxv h{a[0]}, v{a[1]}.4h"
     if name == "umaxv_h_4h":
