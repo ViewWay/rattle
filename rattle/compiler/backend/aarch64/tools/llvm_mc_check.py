@@ -10987,6 +10987,9 @@ def check_macho(path: Path) -> int:
 PE_IMAGE_BASE = 0x140000000  # link::PE_IMAGE_BASE, the PE image base
 PE_SECTION_RVA = 0x1000      # link::PE_SECTION_RVA
 PE_FILE_ALIGNMENT = 0x200    # link::PE_FILE_ALIGNMENT
+LC_DYLD_CHAINED_FIXUPS = 0x80000034  # link::LC_DYLD_CHAINED_FIXUPS
+LC_DYLD_EXPORTS_TRIE = 0x80000033    # link::LC_DYLD_EXPORTS_TRIE
+PROVEN_TOOL_VERSION = 0x6A400003     # link::macho_executable_proven's clang tool version
 
 # baseline::CheckedOp::Div: CMP X9, #0 / CMN X9, #1 / NEG$ X12, X10, the two
 # tests before SDIV (a zero divisor and MIN / -1).

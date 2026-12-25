@@ -1229,3 +1229,303 @@ pub fn forty_two() -> Result<Vec<u8>, baseline::Refusal> {
         }]),
     })
 }
+
+/// `LC_DYLD_CHAINED_FIXUPS`: the payload is a `dyld_chained_fixups_header`.
+pub const LC_DYLD_CHAINED_FIXUPS: u32 = 0x8000_0034;
+
+/// `LC_DYLD_EXPORTS_TRIE`: the payload is the exports trie.
+pub const LC_DYLD_EXPORTS_TRIE: u32 = 0x8000_0033;
+
+/// `LC_SYMTAB`.
+pub const LC_SYMTAB: u32 = 0x2;
+
+/// `LC_DYSYMTAB`.
+pub const LC_DYSYMTAB: u32 = 0xB;
+
+/// `LC_UUID`.
+pub const LC_UUID: u32 = 0x1B;
+
+/// `LC_SOURCE_VERSION`.
+pub const LC_SOURCE_VERSION: u32 = 0x2A;
+
+/// `LC_LOAD_DYLIB`.
+pub const LC_LOAD_DYLIB: u32 = 0xC;
+
+/// `LC_FUNCTION_STARTS`.
+pub const LC_FUNCTION_STARTS: u32 = 0x26;
+
+/// `LC_DATA_IN_CODE`.
+pub const LC_DATA_IN_CODE: u32 = 0x29;
+
+/// One `section_64`: sixteen name bytes, sixteen segment-name bytes,
+/// address, size, offset, alignment, relocations and flags.
+pub const MACHO_SECTION_BYTES: usize = 80;
+
+/// The commands of the proven layout, which sum to 800 bytes after the
+/// 32-byte header: four segments (`__TEXT` and `__DATA` carry one
+/// section each), the chained-fixups and exports-trie commands, the
+/// symbol table pair, the dylinker, UUID, build and source versions,
+/// `LC_MAIN`, the dylib and the function-starts and data-in-code
+/// commands. The entry point sits sixteen bytes past their end —
+/// closer entries trap before the first instruction runs.
+pub fn macho_proven_code_offset() -> usize {
+    MACHO_HEADER_BYTES + 800
+}
+
+/// The exports trie of the proven layout: a root with one child,
+/// `_main`, exported as a regular symbol at the start of `__TEXT`.
+pub const MACHO_PROVEN_TRIE_BYTES: usize = 11;
+
+/// The string table of the proven layout: the NUL, `_main`, the NUL.
+pub const MACHO_PROVEN_STRTAB_BYTES: usize = 7;
+
+/// The chained-fixups header of the proven layout: fixups version 0
+/// (there is **no magic** — the first field is the version), no starts
+/// table, the imports and symbols offsets pointing just past the
+/// header, and no imports. A header written with a made-up magic is
+/// rejected as unrecognized before validation even begins.
+pub fn push_macho_proven_fixups(out: &mut Vec<u8>) {
+    push_u32(out, 0); // fixups_version
+    push_u32(out, 0); // starts_offset
+    push_u32(out, 32); // imports_offset
+    push_u32(out, 32); // symbols_offset
+    push_u32(out, 0); // imports_count
+    push_u32(out, 0); // imports_format
+    push_u32(out, 0); // symbols_format
+    for _ in 0..4 {
+        out.push(0);
+    }
+}
+
+/// A Mach-O 64 executable for macOS on AArch64 in the proven layout:
+/// the seventeen-command shape the reference shell carries minus the
+/// signature command, which `codesign -s -` adds when it signs. Every
+/// rule below was found by bisecting the reference and is recorded in
+/// `tools/macho_reference_layout.md`: the dylinker's string offset is
+/// 12; the dylib is a twenty-byte header then the path; the
+/// `__LINKEDIT` filesize covers the whole remaining page so the
+/// signature has room; the chained-fixups header has no magic; the
+/// function starts are a bare uleb list of offsets; and the entry
+/// point sits at `macho_proven_code_offset()`. The product signs with
+/// `codesign -s -`, passes strict validation and runs on Apple
+/// silicon, the exit status being the program's result.
+pub fn macho_executable_proven(code: &[u8]) -> Vec<u8> {
+    let entry = macho_proven_code_offset();
+    let text_sect = MACHO_SEGMENT_BYTES;
+    let le_page = (MACHO_PAGE as usize) * 2;
+    let mut out = Vec::new();
+    push_u32(&mut out, 0xFEED_FACF);
+    push_i32(&mut out, CPU_TYPE_ARM64);
+    push_i32(&mut out, 0);
+    push_u32(&mut out, MH_EXECUTE);
+    push_u32(&mut out, 16);
+    push_u32(&mut out, 800);
+    push_u32(&mut out, MH_DYLD_FLAGS);
+    push_u32(&mut out, 0);
+    // __PAGEZERO.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__PAGEZ");
+    push_u64(&mut out, 0);
+    push_u64(&mut out, MACHO_LOAD_ADDRESS);
+    push_u64(&mut out, 0);
+    push_u64(&mut out, 0);
+    push_i32(&mut out, 0);
+    push_i32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // __TEXT with the __text section.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, (MACHO_SEGMENT_BYTES + MACHO_SECTION_BYTES) as u32);
+    push_name(&mut out, b"__TEXT");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS);
+    push_u64(&mut out, MACHO_PAGE);
+    push_u64(&mut out, 0);
+    push_u64(&mut out, MACHO_PAGE);
+    push_i32(&mut out, 5);
+    push_i32(&mut out, 5);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 0);
+    push_name(&mut out, b"__text");
+    push_name(&mut out, b"__TEXT");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + entry as u64);
+    push_u64(&mut out, code.len() as u64);
+    push_u32(&mut out, entry as u32);
+    push_u32(&mut out, 2);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // __DATA with an empty __data section.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, (MACHO_SEGMENT_BYTES + MACHO_SECTION_BYTES) as u32);
+    push_name(&mut out, b"__DATA");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + MACHO_PAGE);
+    push_u64(&mut out, MACHO_PAGE);
+    push_u64(&mut out, MACHO_PAGE);
+    push_u64(&mut out, MACHO_PAGE);
+    push_i32(&mut out, 3);
+    push_i32(&mut out, 3);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 0);
+    push_name(&mut out, b"__data");
+    push_name(&mut out, b"__DATA");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + MACHO_PAGE);
+    push_u64(&mut out, 0);
+    push_u32(&mut out, MACHO_PAGE as u32);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // __LINKEDIT: one whole page of filesize, so the signature codesign
+    // appends has room.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__LINKE");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + le_page as u64);
+    push_u64(&mut out, MACHO_PAGE);
+    push_u64(&mut out, le_page as u64);
+    push_u64(&mut out, MACHO_PAGE);
+    push_i32(&mut out, 1);
+    push_i32(&mut out, 1);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // LC_DYLD_CHAINED_FIXUPS over the header-only payload.
+    push_u32(&mut out, LC_DYLD_CHAINED_FIXUPS);
+    push_u32(&mut out, 16);
+    push_u32(&mut out, le_page as u32);
+    push_u32(&mut out, 32);
+    // LC_DYLD_EXPORTS_TRIE over the trie.
+    push_u32(&mut out, LC_DYLD_EXPORTS_TRIE);
+    push_u32(&mut out, 16);
+    push_u32(&mut out, (le_page + 32) as u32);
+    push_u32(&mut out, MACHO_PROVEN_TRIE_BYTES as u32);
+    // LC_SYMTAB: one external-defined symbol, its string at +7.
+    let sym_off = le_page + 32 + MACHO_PROVEN_TRIE_BYTES;
+    let str_off = sym_off + 16;
+    push_u32(&mut out, LC_SYMTAB);
+    push_u32(&mut out, 24);
+    push_u32(&mut out, sym_off as u32);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, str_off as u32);
+    push_u32(&mut out, MACHO_PROVEN_STRTAB_BYTES as u32);
+    // LC_DYSYMTAB: one external definition, nothing else.
+    push_u32(&mut out, LC_DYSYMTAB);
+    push_u32(&mut out, 80);
+    push_i32(&mut out, 0);
+    push_i32(&mut out, 0);
+    push_i32(&mut out, 0);
+    push_i32(&mut out, 1);
+    push_i32(&mut out, 0);
+    push_i32(&mut out, 0);
+    for _ in 0..12 {
+        push_u32(&mut out, 0);
+    }
+    // LC_LOAD_DYLINKER: the string offset is 12 and the path follows it.
+    push_u32(&mut out, 0xE);
+    push_u32(&mut out, 32);
+    push_u32(&mut out, 12);
+    push_name(&mut out, b"/usr/li");
+    for byte in b"b/dyld" {
+        out.push(*byte);
+    }
+    for _ in 0..7 {
+        out.push(0);
+    }
+    // LC_UUID.
+    push_u32(&mut out, LC_UUID);
+    push_u32(&mut out, 24);
+    for i in 0..16u8 {
+        out.push(i);
+    }
+    // LC_BUILD_VERSION: macOS 13.3, built with clang.
+    push_u32(&mut out, 0x32);
+    push_u32(&mut out, 32);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 0x001B_0300);
+    push_u32(&mut out, 0x001B_0300);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 0x6A40_0003);
+    // LC_SOURCE_VERSION.
+    push_u32(&mut out, LC_SOURCE_VERSION);
+    push_u32(&mut out, 16);
+    push_u64(&mut out, 0);
+    // LC_MAIN.
+    push_u32(&mut out, 0x8000_0028);
+    push_u32(&mut out, MACHO_MAIN_BYTES as u32);
+    push_u64(&mut out, entry as u64);
+    push_u64(&mut out, 0);
+    // LC_LOAD_DYLIB: a twenty-byte header then the path — no linkage
+    // fields between them.
+    push_u32(&mut out, LC_LOAD_DYLIB);
+    push_u32(&mut out, 56);
+    push_u32(&mut out, 24);
+    push_u32(&mut out, 2);
+    push_u32(&mut out, 0x054F_2803);
+    push_u32(&mut out, 0x0001_0000);
+    push_name(&mut out, b"/usr/l");
+    for byte in b"ib/libSystem.B.dylib" {
+        out.push(*byte);
+    }
+    for _ in 0..12 {
+        out.push(0);
+    }
+    // LC_FUNCTION_STARTS: the entry offset, uleb — no count prefix.
+    push_u32(&mut out, LC_FUNCTION_STARTS);
+    push_u32(&mut out, 16);
+    push_u32(&mut out, (le_page + 32 + MACHO_PROVEN_TRIE_BYTES + MACHO_PROVEN_STRTAB_BYTES + 16) as u32);
+    push_u32(&mut out, 2);
+    // LC_DATA_IN_CODE: an empty table.
+    push_u32(&mut out, LC_DATA_IN_CODE);
+    push_u32(&mut out, 16);
+    push_u32(&mut out, (le_page + 32 + MACHO_PROVEN_TRIE_BYTES + MACHO_PROVEN_STRTAB_BYTES + 16 + 2) as u32);
+    push_u32(&mut out, 0);
+    // The code starts sixteen bytes past the header end.
+    for _ in 0..(entry - MACHO_HEADER_BYTES - 800) {
+        out.push(0);
+    }
+    for byte in code {
+        out.push(*byte);
+    }
+    // Pad to the LINKEDIT page, then the payloads in the order the
+    // commands name them.
+    let blob_start = le_page;
+    for _ in 0..(blob_start - out.len()) {
+        out.push(0);
+    }
+    push_macho_proven_fixups(&mut out);
+    // The trie: root, then the child edge "_main", then the terminal
+    // node (regular symbol at __TEXT's start).
+    out.push(0x00);
+    out.push(0x05);
+    for byte in b"_main" {
+        out.push(*byte);
+    }
+    out.push(0x08);
+    out.push(0x02);
+    out.push(0x10);
+    out.push(0x00);
+    // The string table.
+    out.push(0);
+    for byte in b"_main" {
+        out.push(*byte);
+    }
+    out.push(0);
+    // The nlist: N_SECT | N_EXT in the text section.
+    push_u32(&mut out, 1);
+    out.push(0x0F);
+    out.push(1);
+    push_u16(&mut out, 0);
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + entry as u64);
+    // The function starts: the entry offset, uleb (0x350 = 0x50 0x06).
+    out.push(0x50);
+    out.push(0x06);
+    // Pad to the end of the LINKEDIT page.
+    for _ in 0..((blob_start + MACHO_PAGE as usize) - out.len()) {
+        out.push(0);
+    }
+    out
+}
