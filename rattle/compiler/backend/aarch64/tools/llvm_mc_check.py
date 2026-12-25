@@ -2937,6 +2937,65 @@ def cmle_2d_zero(rd, rn):
 def cmge_2d_zero(rd, rn):
     return _fconv(0x6EE08800, 0x6EE08800, True, rd, rn)
 
+
+
+def suqadd_b(rd, rn):
+    return _fconv(0x5E203800, 0x5E203800, True, rd, rn)
+
+def usqadd_b(rd, rn):
+    return _fconv(0x7E203800, 0x7E203800, True, rd, rn)
+
+def sqabs_b(rd, rn):
+    return _fconv(0x5E207800, 0x5E207800, True, rd, rn)
+
+def sqneg_b(rd, rn):
+    return _fconv(0x7E207800, 0x7E207800, True, rd, rn)
+
+def suqadd_h(rd, rn):
+    return _fconv(0x5E603800, 0x5E603800, True, rd, rn)
+
+def usqadd_h(rd, rn):
+    return _fconv(0x7E603800, 0x7E603800, True, rd, rn)
+
+def sqabs_h(rd, rn):
+    return _fconv(0x5E607800, 0x5E607800, True, rd, rn)
+
+def sqneg_h(rd, rn):
+    return _fconv(0x7E607800, 0x7E607800, True, rd, rn)
+
+def suqadd_s(rd, rn):
+    return _fconv(0x5EA03800, 0x5EA03800, True, rd, rn)
+
+def usqadd_s(rd, rn):
+    return _fconv(0x7EA03800, 0x7EA03800, True, rd, rn)
+
+def sqabs_s(rd, rn):
+    return _fconv(0x5EA07800, 0x5EA07800, True, rd, rn)
+
+def sqneg_s(rd, rn):
+    return _fconv(0x7EA07800, 0x7EA07800, True, rd, rn)
+
+def suqadd_d(rd, rn):
+    return _fconv(0x5EE03800, 0x5EE03800, True, rd, rn)
+
+def usqadd_d(rd, rn):
+    return _fconv(0x7EE03800, 0x7EE03800, True, rd, rn)
+
+def sqdmulh_s(rd, rn, rm):
+    return _fp2(0x5EA0B400, 0x5EA0B400, True, rd, rn, rm)
+
+def sqrdmulh_s(rd, rn, rm):
+    return _fp2(0x7EA0B400, 0x7EA0B400, True, rd, rn, rm)
+
+def sqdmull_d_s(rd, rn, rm):
+    return _fp2(0x5EA0D000, 0x5EA0D000, True, rd, rn, rm)
+
+def sqdmlal_d_s(rd, rn, rm):
+    return _fp2(0x5EA09000, 0x5EA09000, True, rd, rn, rm)
+
+def sqdmlsl_d_s(rd, rn, rm):
+    return _fp2(0x5EA0B000, 0x5EA0B000, True, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6644,6 +6703,7 @@ MODEL = {f.__name__: f for f in (
     sshl_d, ushl_d, sqshl_d, uqshl_d, sshr_d, ushr_d, srshr_d, urshr_d, sqshlu_d, sri_d, sli_d,
     fmla_2s, fmls_2s, fmls_2d, fadd_2s, fsub_2s, fmulx_2s,
     cmgt_4s_zero, cmge_4s_zero, cmeq_8h_zero, cmgt_8h_zero, cmge_8h_zero, cmeq_16b_zero, cmgt_16b_zero, cmge_16b_zero, cmgt_2s_zero, cmge_2s_zero, cmgt_2d_zero, cmle_2d_zero, cmge_2d_zero,
+    suqadd_b, usqadd_b, sqabs_b, sqneg_b, suqadd_h, usqadd_h, sqabs_h, sqneg_h, suqadd_s, usqadd_s, sqabs_s, sqneg_s, suqadd_d, usqadd_d, sqdmulh_s, sqrdmulh_s, sqdmull_d_s, sqdmlal_d_s, sqdmlsl_d_s,
     smaxv_h_4h, umaxv_h_4h, sminv_h_4h, uminv_h_4h,
     sqshrn2_16b_h,
     fcmeq_2s, fcmge_2s, fcmgt_2s, fcmeq_2s_zero, fcmlt_2s_zero, fcmle_2s_zero, fcmge_2s_zero, fcmgt_2s_zero, fcmeq_2d_zero,
@@ -7709,6 +7769,44 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "suqadd_b":
+        return f"suqadd b{a[0]}, b{a[1]}"
+    if name == "usqadd_b":
+        return f"usqadd b{a[0]}, b{a[1]}"
+    if name == "sqabs_b":
+        return f"sqabs b{a[0]}, b{a[1]}"
+    if name == "sqneg_b":
+        return f"sqneg b{a[0]}, b{a[1]}"
+    if name == "suqadd_h":
+        return f"suqadd h{a[0]}, h{a[1]}"
+    if name == "usqadd_h":
+        return f"usqadd h{a[0]}, h{a[1]}"
+    if name == "sqabs_h":
+        return f"sqabs h{a[0]}, h{a[1]}"
+    if name == "sqneg_h":
+        return f"sqneg h{a[0]}, h{a[1]}"
+    if name == "suqadd_s":
+        return f"suqadd s{a[0]}, s{a[1]}"
+    if name == "usqadd_s":
+        return f"usqadd s{a[0]}, s{a[1]}"
+    if name == "sqabs_s":
+        return f"sqabs s{a[0]}, s{a[1]}"
+    if name == "sqneg_s":
+        return f"sqneg s{a[0]}, s{a[1]}"
+    if name == "suqadd_d":
+        return f"suqadd d{a[0]}, d{a[1]}"
+    if name == "usqadd_d":
+        return f"usqadd d{a[0]}, d{a[1]}"
+    if name == "sqdmulh_s":
+        return f"sqdmulh s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sqrdmulh_s":
+        return f"sqrdmulh s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sqdmull_d_s":
+        return f"sqdmull d{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sqdmlal_d_s":
+        return f"sqdmlal d{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sqdmlsl_d_s":
+        return f"sqdmlsl d{a[0]}, s{a[1]}, s{a[2]}"
     if name == "cmgt_4s_zero":
         return f"cmgt v{a[0]}.4s, v{a[1]}.4s, #0"
     if name == "cmge_4s_zero":

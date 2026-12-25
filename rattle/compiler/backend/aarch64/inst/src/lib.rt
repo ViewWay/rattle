@@ -9218,6 +9218,104 @@ pub fn cmge_2d_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x6EE0_8800, 0x6EE0_8800, true, rd, rn)
 }
 
+// The scalar saturating sign cells on every width and the scalar
+// doubling multiplies the vector grids' single-precision faces.
+
+/// Encodes `SUQADD Bd, Bn`.
+pub fn suqadd_b(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5E20_3800, 0x5E20_3800, true, rd, rn)
+}
+
+/// Encodes `USQADD Bd, Bn`.
+pub fn usqadd_b(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E20_3800, 0x7E20_3800, true, rd, rn)
+}
+
+/// Encodes `SQABS Bd, Bn`.
+pub fn sqabs_b(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5E20_7800, 0x5E20_7800, true, rd, rn)
+}
+
+/// Encodes `SQNEG Bd, Bn`.
+pub fn sqneg_b(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E20_7800, 0x7E20_7800, true, rd, rn)
+}
+
+/// Encodes `SUQADD Hd, Hn`.
+pub fn suqadd_h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5E60_3800, 0x5E60_3800, true, rd, rn)
+}
+
+/// Encodes `USQADD Hd, Hn`.
+pub fn usqadd_h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E60_3800, 0x7E60_3800, true, rd, rn)
+}
+
+/// Encodes `SQABS Hd, Hn`.
+pub fn sqabs_h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5E60_7800, 0x5E60_7800, true, rd, rn)
+}
+
+/// Encodes `SQNEG Hd, Hn`.
+pub fn sqneg_h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E60_7800, 0x7E60_7800, true, rd, rn)
+}
+
+/// Encodes `SUQADD Sd, Sn`.
+pub fn suqadd_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5EA0_3800, 0x5EA0_3800, true, rd, rn)
+}
+
+/// Encodes `USQADD Sd, Sn`.
+pub fn usqadd_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EA0_3800, 0x7EA0_3800, true, rd, rn)
+}
+
+/// Encodes `SQABS Sd, Sn`.
+pub fn sqabs_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5EA0_7800, 0x5EA0_7800, true, rd, rn)
+}
+
+/// Encodes `SQNEG Sd, Sn`.
+pub fn sqneg_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EA0_7800, 0x7EA0_7800, true, rd, rn)
+}
+
+/// Encodes `SUQADD Dd, Dn`.
+pub fn suqadd_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5EE0_3800, 0x5EE0_3800, true, rd, rn)
+}
+
+/// Encodes `USQADD Dd, Dn`.
+pub fn usqadd_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EE0_3800, 0x7EE0_3800, true, rd, rn)
+}
+
+/// Encodes `SQDMULH Sd, Sn, Sm`.
+pub fn sqdmulh_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x5EA0_B400, 0x5EA0_B400, true, rd, rn, rm)
+}
+
+/// Encodes `SQRDMULH Sd, Sn, Sm`.
+pub fn sqrdmulh_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x7EA0_B400, 0x7EA0_B400, true, rd, rn, rm)
+}
+
+/// Encodes `SQDMULL Dd, Sn, Sm`.
+pub fn sqdmull_d_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x5EA0_D000, 0x5EA0_D000, true, rd, rn, rm)
+}
+
+/// Encodes `SQDMLAL Dd, Sn, Sm`.
+pub fn sqdmlal_d_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x5EA0_9000, 0x5EA0_9000, true, rd, rn, rm)
+}
+
+/// Encodes `SQDMLSL Dd, Sn, Sm`.
+pub fn sqdmlsl_d_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    fp_arith_2(0x5EA0_B000, 0x5EA0_B000, true, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
