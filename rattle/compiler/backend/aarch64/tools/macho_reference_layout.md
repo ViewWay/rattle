@@ -1,0 +1,42 @@
+# The clang reference Mach-O layout
+
+The layout `otool -l` reports for a clang-built arm64 executable of
+`tools/darwin_reference_shell.s` — the checklist the self-built
+wrapper must satisfy before `codesign` strict validation accepts it.
+Every LINKEDIT content command carries a `dataoff` into the LINKEDIT
+segment, and the offsets must pack in this exact order:
+
+| # | Command | Size | Carries |
+|---|---|---|---|
+| 1 | LC_SEGMENT_64 `__PAGEZERO` | 72 | nothing mapped |
+| 2 | LC_SEGMENT_64 `__TEXT` | 152 | vmaddr 0x100000000, fileoff 0, 16384 |
+| 3 | LC_SEGMENT_64 `__DATA` | 152 | vmaddr 0x100004000, fileoff 16384 |
+| 4 | LC_SEGMENT_64 `__LINKEDIT` | 72 | fileoff 32768 |
+| 5 | LC_DYLD_CHAINED_FIXUPS | 16 | dataoff 32768 |
+| 6 | LC_DYLD_EXPORTS_TRIE | 16 | dataoff 32824 |
+| 7 | LC_SYMTAB | 24 | symoff 32880, nsyms 3, stroff 32928, strsize 32 |
+| 8 | LC_DYSYMTAB | 80 | every offset 0 (no ext/loc/indirect symbols) |
+| 9 | LC_LOAD_DYLINKER | 32 | /usr/lib/dyld |
+| 10 | LC_UUID | 24 | any 16 bytes |
+| 11 | LC_BUILD_VERSION | 32 | platform macOS, new SDK |
+| 12 | LC_SOURCE_VERSION | 16 | 0 |
+| 13 | LC_MAIN | 24 | entryoff into __TEXT |
+| 14 | LC_LOAD_DYLIB | 56 | libc |
+| 15 | LC_FUNCTION_STARTS | 16 | dataoff 32872 |
+| 16 | LC_DATA_IN_CODE | 16 | dataoff 32880 |
+| 17 | LC_CODE_SIGNATURE | 16 | dataoff 32960, appended after signing |
+
+The wrapper's seven commands (four segments plus dylinker, main and
+build-version) leave out every LINKEDIT-content command — and that is
+the strict-validation failure, proven by bisection: starting from the
+unsigned reference (whose own strip-and-re-sign runs and exits 42),
+removing *any one* of the six LINKEDIT-content commands —
+LC_DYLD_CHAINED_FIXUPS, LC_DYLD_EXPORTS_TRIE, LC_SYMTAB, LC_DYSYMTAB,
+LC_FUNCTION_STARTS, LC_DATA_IN_CODE — makes `codesign -s -` itself
+refuse the file with `main executable failed strict validation`; none
+of them can be dropped, and each must point into the LINKEDIT segment
+with its `dataoff`. The wrapper's fix is therefore additive, not
+subtractive: emit all seventeen commands, packing the six content
+blobs into LINKEDIT after the last real byte (small empty-payload
+forms suffice — a zero-count function-starts, a zero-count data-in-
+code, a minimal symtab pair).
