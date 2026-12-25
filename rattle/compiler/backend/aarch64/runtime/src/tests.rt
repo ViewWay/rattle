@@ -1,7 +1,8 @@
 use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
-    darwin_exit_leaf, darwin_write_leaf, exit_leaf, hello_macos,
+    brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
+    hello_macos, mmap_anonymous_leaf,
     hello_start, hello_windows_block, svc_0x80, syscall6,
     write_leaf,
 };
@@ -133,4 +134,27 @@ fn assembles_the_windows_entry_block_with_its_import_slots() {
         ]));
     assert_eq!(&block[72..92], &MESSAGE[..]);
     assert_eq!(&block[92..], &[0u8; 24][..]);
+}
+
+#[test]
+fn assembles_the_page_and_break_leaves() {
+    // The anonymous page leaf: the length moves aside, the kernel
+    // picks the address, and the fd is -1.
+    assert_eq!(mmap_anonymous_leaf(), Ok(bytes(&[
+            [0xE1, 0x03, 0x00, 0xAA],
+            [0x00, 0x00, 0x80, 0xD2],
+            [0xC8, 0x1B, 0x80, 0xD2],
+            [0x62, 0x00, 0x80, 0xD2],
+            [0x43, 0x04, 0x80, 0xD2],
+            [0x04, 0x00, 0x80, 0x92],
+            [0x05, 0x00, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    // The break leaf: the number and the trap, nothing else.
+    assert_eq!(brk_leaf(), Ok(bytes(&[
+            [0xC8, 0x1A, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
 }

@@ -18,7 +18,7 @@ mod tests;
 use assembler::{Assembler, AssembleError, RelativeOp};
 use inst::{add_imm_x, blr_x, ldr_x_uimm, movn_x, mov_x, movz_x, ret_x};
 use std::vec::Vec;
-use sys::{svc0, SYS_EXIT_GROUP, SYS_WRITE};
+use sys::{svc0, SYS_BRK, SYS_EXIT_GROUP, SYS_MMAP, SYS_WRITE};
 
 /// macOS keeps the BSD numbers on AArch64: `write` is 4 and `exit` is 1 in
 /// xnu's `bsd/kern/syscalls.master`.
@@ -107,6 +107,38 @@ pub fn syscall6() -> Result<Vec<u8>, AssembleError> {
     a.emit(mov_x(3, 4).unwrap());
     a.emit(mov_x(4, 5).unwrap());
     a.emit(mov_x(5, 6).unwrap());
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// The protection flags a readable and writable page carries.
+pub const PROT_READ_WRITE: u64 = 0x3;
+
+/// The mapping flags of a private anonymous page.
+pub const MAP_PRIVATE_ANONYMOUS: u64 = 0x22;
+
+/// A Linux leaf for `mmap(0, X0, PROT_READ|PROT_WRITE,
+/// MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)`: the kernel picks the address and
+/// returns it in X0, or `MAP_FAILED` on failure.
+pub fn mmap_anonymous_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(mov_x(1, 0).unwrap()); // the length the caller passed
+    a.emit(movz_x(0, 0, 0).unwrap()); // the kernel picks the address
+    a.emit(movz_x(8, 0, SYS_MMAP).unwrap());
+    a.emit(movz_x(2, 0, PROT_READ_WRITE as u16).unwrap());
+    a.emit(movz_x(3, 0, MAP_PRIVATE_ANONYMOUS as u16).unwrap());
+    a.emit(movn_x(4, 0, 0).unwrap()); // the fd -1
+    a.emit(movz_x(5, 0, 0).unwrap()); // the offset 0
+    a.emit(svc0());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
+/// A Linux leaf for `brk(X0)`: the new break comes back in X0.
+pub fn brk_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(8, 0, SYS_BRK).unwrap());
     a.emit(svc0());
     a.emit(ret_x(30));
     a.finish()
