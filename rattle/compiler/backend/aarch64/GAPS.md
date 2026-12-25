@@ -141,7 +141,7 @@ tests run only in CI. Nothing below is committed yet.
 
 | Step | Status | What exists | What is not done |
 |---|---|---|---|
-| 1. Instruction coverage | done for this slice | `inst`: 1581 encoders, 1674 vectors, every class of section 2 (scalar core, full NEON arithmetic, compare/min-max, saturation, narrowing/widening, shifts, FP select/compare/rounding/convert, reductions, loads/stores, permutations) | an instruction *data model* like `x86/inst`; the remaining FEAT-gated forms (FP16 8H, DOT products) stay out of the baseline; the 64-bit-destination SHLL forms are
+| 1. Instruction coverage | done for this slice | `inst`: 1581 encoders, 1674 vectors, every class of section 2 (scalar core, full NEON arithmetic, compare/min-max, saturation, narrowing/widening, shifts, FP select/compare/rounding/convert, reductions, loads/stores, permutations) | an instruction *data model* like `x86/inst`; the remaining FEAT-gated forms (FP16 8H, DOT products, SHA, crypto PMULL/BCAX, FEAT_CRC CRC32, FEAT_FRINTTS FRINT32/64, FEAT_FCMA FCADD/FCMLA, FEAT_RDM SQRDMLAH, MTE IRG/GMI, SME/SVE) stay out of the baseline, each settled by an llvm-mc probe; the 64-bit-destination SHLL forms are
 assembled by the ARM grammar but this llvm-mc build rejects them, so
 they stay out too and only SHLL2 is committed |
 | 2. Assembler | done for this slice | `assembler`: labels, references, distances, `TooLarge` and `Unbound` | symbols and relocations between objects, a theory |
