@@ -2698,6 +2698,29 @@ def rsubhn_2s(rd, rn, rm):
 def rsubhn2_4s(rd, rn, rm):
     return _vec3(0x6EA06000, rd, rn, rm)
 
+
+
+def uaddl_8h_b(rd, rn, rm):
+    return _vec3(0x2E200000, rd, rn, rm)
+
+def uaddl2_8h_b(rd, rn, rm):
+    return _vec3(0x6E200000, rd, rn, rm)
+
+def uaddl_4s_h(rd, rn, rm):
+    return _vec3(0x2E600000, rd, rn, rm)
+
+def ssubl_4s_h(rd, rn, rm):
+    return _vec3(0x0E622000, rd, rn, rm)
+
+def usubl_8h_b(rd, rn, rm):
+    return _vec3(0x2E222000, rd, rn, rm)
+
+def usubl_4s_h(rd, rn, rm):
+    return _vec3(0x2E622000, rd, rn, rm)
+
+def usubl2_8h_b(rd, rn, rm):
+    return _vec3(0x6E222000, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6401,6 +6424,7 @@ MODEL = {f.__name__: f for f in (
     urecpe_4s, urecpe_2s, ursqrte_4s, ursqrte_2s,
     smnegl_x, umnegl_x, mneg_w, mul_w,
     addhn_2s, addhn2_4s, subhn_4h, subhn2_8h_s, subhn_2s, raddhn_2s, raddhn2_4s, rsubhn_2s, rsubhn2_4s,
+    uaddl_8h_b, uaddl2_8h_b, uaddl_4s_h, ssubl_4s_h, usubl_8h_b, usubl_4s_h, usubl2_8h_b,
     smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
@@ -7461,6 +7485,20 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "uaddl_8h_b":
+        return f"uaddl v{a[0]}.8h, v{a[1]}.8b, v{a[2]}.8b"
+    if name == "uaddl2_8h_b":
+        return f"uaddl2 v{a[0]}.8h, v{a[1]}.16b, v{a[2]}.16b"
+    if name == "uaddl_4s_h":
+        return f"uaddl v{a[0]}.4s, v{a[1]}.4h, v{a[2]}.4h"
+    if name == "ssubl_4s_h":
+        return f"ssubl v{a[0]}.4s, v{a[1]}.4h, v{a[2]}.4h"
+    if name == "usubl_8h_b":
+        return f"usubl v{a[0]}.8h, v{a[1]}.8b, v{a[2]}.8b"
+    if name == "usubl_4s_h":
+        return f"usubl v{a[0]}.4s, v{a[1]}.4h, v{a[2]}.4h"
+    if name == "usubl2_8h_b":
+        return f"usubl2 v{a[0]}.8h, v{a[1]}.16b, v{a[2]}.16b"
     if name == "addhn_2s":
         return f"addhn v{a[0]}.2s, v{a[1]}.2d, v{a[2]}.2d"
     if name == "addhn2_4s":

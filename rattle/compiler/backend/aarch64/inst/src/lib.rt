@@ -8826,6 +8826,44 @@ pub fn rsubhn2_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x6EA0_6000, rd, rn, rm)
 }
 
+// The long adds and subtracts on the unsigned signedness and the
+// grids the signed forms alone covered.
+
+/// Encodes `UADDL Vd.8H, Vn.8B, Vm.8B`.
+pub fn uaddl_8h_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E20_0000, rd, rn, rm)
+}
+
+/// Encodes `UADDL2 Vd.8H, Vn.16B, Vm.16B`.
+pub fn uaddl2_8h_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E20_0000, rd, rn, rm)
+}
+
+/// Encodes `UADDL Vd.4S, Vn.4H, Vm.4H`.
+pub fn uaddl_4s_h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E60_0000, rd, rn, rm)
+}
+
+/// Encodes `SSUBL Vd.4S, Vn.4H, Vm.4H`.
+pub fn ssubl_4s_h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E62_2000, rd, rn, rm)
+}
+
+/// Encodes `USUBL Vd.8H, Vn.8B, Vm.8B`.
+pub fn usubl_8h_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E22_2000, rd, rn, rm)
+}
+
+/// Encodes `USUBL Vd.4S, Vn.4H, Vm.4H`.
+pub fn usubl_4s_h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E62_2000, rd, rn, rm)
+}
+
+/// Encodes `USUBL2 Vd.8H, Vn.16B, Vm.16B`.
+pub fn usubl2_8h_b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E22_2000, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
