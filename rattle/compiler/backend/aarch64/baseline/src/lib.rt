@@ -27,9 +27,10 @@ use assembler::{Assembler, Label, RelativeOp};
 use inst::{
     COND_VC, COND_VS, add_x, add_x_ext, adds_x, and_x,
     and_x_imm, asr_x, asrv_x, b_cond, b_x,
-    brk0, cbz_x, csinc_x, eor_x, ldr_b_uimm,
+    brk0, cbz_x, csinc_x, eor_x, fmov_d_x, fmov_x_d, ldr_b_uimm,
     ldr_h_uimm, ldr_w_uimm, ldr_x_uimm, ldrsw_x, lslv_x,
     lsrv_x, mov_x, movk_x, movz_x, msub_x,
+    sqadd_d, sqsub_d, uqadd_d, uqsub_d,
     mul_x, orn_x, orr_x, ret_x, sbfm_x,
     sdiv_x, smulh_x, str_b_uimm, str_h_uimm, str_w_uimm,
     str_x_uimm, sub_x, subs_x, ubfm_x, udiv_x,
@@ -99,6 +100,13 @@ pub enum CheckedOp {
     Div,
 }
 
+/// The operations of [`Rvalue::Saturating`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaturatingOp {
+    Add,
+    Sub,
+}
+
 /// The width a value is narrowed to, as `mir::Rvalue::TruncatingCast`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Width {
@@ -126,6 +134,10 @@ pub enum Rvalue {
     /// and `DIV` tests the two cases `SDIV` would silently wrap: a zero
     /// divisor and `MIN / -1`.
     Checked(CheckedOp, Operand, Operand),
+    /// `left <op> right`, saturating at the type's bounds, as one native
+    /// instruction: `SQADD`/`SQSUB` for the signed tile and `UQADD`/`UQSUB`
+    /// for the unsigned one, on the scalar 64-bit `D` lanes.
+    Saturating(SaturatingOp, bool, Operand, Operand),
     /// An address plus a number of bytes, wrapping: pointer arithmetic.
     Offset(Operand, Operand),
     /// The `width`-bit word at an address, for `width` 8, 16, 32 or 64,
@@ -454,6 +466,23 @@ impl Pass {
                     }
                     _ => panic!("not a width"),
                 }
+            }
+            Rvalue::Saturating(op, signed, left, right) => {
+                self.operand(*left);
+                self.word(mov_x(x10, x9));
+                self.operand(*right);
+                // The values pass through the scalar D lanes of V16 and V17,
+                // caller-saved registers the calling convention does not keep.
+                self.word(fmov_d_x(16, 9));
+                self.word(fmov_d_x(17, 10));
+                let saturate = match (op, signed) {
+                    (SaturatingOp::Add, true) => sqadd_d,
+                    (SaturatingOp::Add, false) => uqadd_d,
+                    (SaturatingOp::Sub, true) => sqsub_d,
+                    (SaturatingOp::Sub, false) => uqsub_d,
+                };
+                self.word(saturate(16, 16, 17));
+                self.word(fmov_x_d(9, 16));
             }
             Rvalue::Checked(op, left, right) => {
                 self.operand(*left);
