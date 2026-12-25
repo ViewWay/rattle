@@ -7946,6 +7946,34 @@ pub fn fcvtzu_w_d_f(rd: u8, rn: u8, fbits: u8) -> Option<[u8; 4]> {
     Some((0x1E59_0000 | (scale << 10) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
 }
 
+// The doubling saturating multiplies on the last missing cells: the
+// high-half register form and the wide by-element tiles.
+
+/// Encodes `SQDMLAL2 Vd.2D, Vn.4S, Vm.4S`.
+pub fn sqdmlal2_2d_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EA2_9020, rd, rn, rm)
+}
+
+/// Encodes `SQDMULL2 Vd.2D, Vn.4S, Vm.4S`.
+pub fn sqdmull2_2d_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EA2_D020, rd, rn, rm)
+}
+
+/// Encodes `SQDMLAL2 Vd.4S, Vn.8H, Vm.Hx[lane]`.
+pub fn sqdmlal2_4s_h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    widening_by_element(0x4F40_3000, rd, rn, rm, lane)
+}
+
+/// Encodes `SQDMLSL2 Vd.4S, Vn.8H, Vm.Hx[lane]`.
+pub fn sqdmlsl2_4s_h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    widening_by_element(0x4F40_7000, rd, rn, rm, lane)
+}
+
+/// Encodes `SQDMULL2 Vd.4S, Vn.8H, Vm.Hx[lane]`.
+pub fn sqdmull2_4s_h_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    widening_by_element(0x4F40_B000, rd, rn, rm, lane)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

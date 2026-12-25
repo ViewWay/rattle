@@ -3464,6 +3464,21 @@ def smlsl2_2d_s(rd, rn, rm):
 def sqdmlal_4s_h(rd, rn, rm):
     return _vec3(0x0E609000, rd, rn, rm)
 
+def sqdmlal2_2d_s(rd, rn, rm):
+    return _vec3(0x4EA29020, rd, rn, rm)
+
+def sqdmull2_2d_s(rd, rn, rm):
+    return _vec3(0x4EA2D020, rd, rn, rm)
+
+def sqdmlal2_4s_h_elt(rd, rn, rm, lane):
+    return _wide_elt(0x4F403000, rd, rn, rm, lane)
+
+def sqdmlsl2_4s_h_elt(rd, rn, rm, lane):
+    return _wide_elt(0x4F407000, rd, rn, rm, lane)
+
+def sqdmull2_4s_h_elt(rd, rn, rm, lane):
+    return _wide_elt(0x4F40B000, rd, rn, rm, lane)
+
 
 def sqdmlsl2_2d_s(rd, rn, rm):
     return _vec3(0x4EA0B000, rd, rn, rm)
@@ -5835,6 +5850,7 @@ MODEL = {f.__name__: f for f in (
     shsub_8h, shsub_4s, shsub_8b, srhadd_16b, urhadd_8h,
     sqadd_8b, uqadd_8b,
     sqdmlal2_2d_s_elt, sqdmlsl2_2d_s_elt, sqdmull2_2d_s_elt,
+    sqdmlal2_2d_s, sqdmull2_2d_s, sqdmlal2_4s_h_elt, sqdmlsl2_4s_h_elt, sqdmull2_4s_h_elt,
     saddl_2d_s, ssubl_2d_s, uaddl_2d_s, usubl_2d_s, saddl2_2d_s, ssubl2_2d_s,
     uaddl2_2d_s, usubl2_2d_s,
     ssubw_4s_h, uaddw_4s_h,
@@ -6831,6 +6847,13 @@ def asm(name: str, a: list) -> str | None:
         return f"sqdmulh v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
     if name == "sqrdmulh_8h":
         return f"sqrdmulh v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+    if name == "sqdmlal2_2d_s":
+        return f"sqdmlal2 v{a[0]}.2d, v{a[1]}.4s, v{a[2]}.4s"
+    if name == "sqdmull2_2d_s":
+        return f"sqdmull2 v{a[0]}.2d, v{a[1]}.4s, v{a[2]}.4s"
+    if name in ("sqdmlal2_4s_h_elt", "sqdmlsl2_4s_h_elt", "sqdmull2_4s_h_elt"):
+        mn = name.split("_")[0]
+        return f"{mn} v{a[0]}.4s, v{a[1]}.8h, v{a[2]}.h[{a[3]}]"
     if name == "scvtf_v_2s_f":
         return "scvtf v%d.2s, v%d.2s, #%d" % (a[0], a[1], a[2])
     if name == "ucvtf_v_2s_f":
