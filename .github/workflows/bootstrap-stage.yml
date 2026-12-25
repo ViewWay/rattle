@@ -23,7 +23,7 @@ jobs:
       JOBS: '2'
       PHASE: ${{ inputs.phase }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check CPU and install prerequisites
@@ -42,7 +42,7 @@ jobs:
           rustup target add --toolchain "$toolchain" x86_64-unknown-linux-musl
       - name: Download preceding stage from this run only
         if: inputs.previous != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bootstrap-${{ inputs.previous }}-${{ github.sha }}
           path: ${{ runner.temp }}/checkpoint
@@ -72,7 +72,7 @@ jobs:
           tar -cf "$RUNNER_TEMP/state.tar" rattle/build -C "$HOME/.cargo" registry
       - name: Save checkpoint
         if: success() && inputs.phase != 'tests'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bootstrap-${{ inputs.phase }}-${{ github.sha }}
           path: ${{ runner.temp }}/state.tar
@@ -80,7 +80,7 @@ jobs:
           compression-level: 1
       - name: Save logs even on failure
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-${{ inputs.phase }}-${{ github.sha }}
           path: |
