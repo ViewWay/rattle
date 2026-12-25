@@ -769,6 +769,133 @@ pub fn pe_executable_imports(block: &[u8], imports: &[(&[u8], &[&[u8]])]) -> (Ve
     (out, iat_offsets)
 }
 
+/// `ET_REL`: a relocatable object file.
+pub const ET_REL: u16 = 1;
+
+/// `SHT_SYMTAB`: the symbol table.
+pub const SHT_SYMTAB: u32 = 2;
+
+/// `SHT_RELA`: relocation entries with explicit addends.
+pub const SHT_RELA: u32 = 4;
+
+/// `STB_GLOBAL` and `STV_DEFAULT` packed into the info byte.
+pub const SYMBOL_GLOBAL_INFO: u8 = 0x10;
+
+/// `SHF_INFO_LINK`: a relocation section's `sh_info` names a section.
+pub const SHF_INFO_LINK: u64 = 0x40;
+
+/// An ELF64 relocatable object: the code in `.text`, one global
+/// undefined symbol per name in `externals`, and one `RELA` entry per
+/// `(offset, symbol, kind, addend)` in `relocations` — `symbol` 1 is
+/// the section and 2 onward are the externals in order. The section
+/// table names everything, `.symtab`'s strings live in `.strtab`, and
+/// the section names in `.shstrtab`.
+pub fn object_file(code: &[u8], externals: &[&[u8]], relocations: &[(u32, u32, u32, i64)]) -> Vec<u8> {
+    let shstrtab = b"\x00.text\x00.rela.text\x00.symtab\x00.strtab\x00.shstrtab\x00";
+    let mut strtab = b"\x00".to_vec();
+    let mut external_names = Vec::new();
+    for name in externals {
+        external_names.push(strtab.len() as u32);
+        for byte in *name {
+            strtab.push(*byte);
+        }
+        strtab.push(0);
+    }
+    let mut symtab = [0u8; 24].to_vec();
+    symtab.extend_from_slice(&{
+        let mut one = Vec::new();
+        one.extend_from_slice(&1u32.to_le_bytes());
+        one.extend_from_slice(&0x10u32.to_le_bytes());
+        one.extend_from_slice(&0u16.to_le_bytes());
+        one.extend_from_slice(&1u16.to_le_bytes());
+        one.extend_from_slice(&0u64.to_le_bytes());
+        one
+    });
+    for (index, _) in externals.iter().enumerate() {
+        let mut one = Vec::new();
+        one.extend_from_slice(&external_names[index].to_le_bytes());
+        one.extend_from_slice(&SYMBOL_GLOBAL_INFO.to_le_bytes());
+        one.extend_from_slice(&0u16.to_le_bytes());
+        one.extend_from_slice(&0u16.to_le_bytes());
+        one.extend_from_slice(&0u64.to_le_bytes());
+        symtab.extend_from_slice(&one);
+    }
+    let mut rela = Vec::new();
+    for (offset, symbol, kind, addend) in relocations {
+        rela.extend_from_slice(&offset.to_le_bytes());
+        let info = ((*symbol as u64) << 32) | (*kind as u64);
+        rela.extend_from_slice(&info.to_le_bytes());
+        rela.extend_from_slice(&addend.to_le_bytes());
+    }
+    let text_off = ELF_HEADER_BYTES as u64;
+    let rela_off = text_off + code.len() as u64;
+    let sym_off = rela_off + rela.len() as u64;
+    let str_off = sym_off + symtab.len() as u64;
+    let shstr_off = str_off + strtab.len() as u64;
+    let shoff = shstr_off + shstrtab.len() as u64;
+    let mut out = Vec::new();
+    out.push(0x7F);
+    out.push(b'E');
+    out.push(b'L');
+    out.push(b'F');
+    out.push(2);
+    out.push(1);
+    out.push(1);
+    out.push(0);
+    out.push(0);
+    for _ in 0..7 {
+        out.push(0);
+    }
+    push_u16(&mut out, ET_REL);
+    push_u16(&mut out, EM_AARCH64);
+    push_u32(&mut out, 1);
+    push_u64(&mut out, 0); // e_entry: an object has none
+    push_u64(&mut out, 0); // e_phoff: no segments
+    push_u64(&mut out, shoff);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, ELF_HEADER_BYTES as u16); // e_ehsize
+    push_u16(&mut out, 0); // e_phentsize: an object has no segments
+    push_u16(&mut out, 0); // e_phnum
+    push_u16(&mut out, 64); // e_shentsize
+    push_u16(&mut out, 6); // e_shnum
+    push_u16(&mut out, 5); // e_shstrndx
+    for byte in code {
+        out.push(*byte);
+    }
+    for byte in &rela {
+        out.push(*byte);
+    }
+    for byte in &symtab {
+        out.push(*byte);
+    }
+    for byte in &strtab {
+        out.push(*byte);
+    }
+    for byte in shstrtab {
+        out.push(*byte);
+    }
+    let mut header = |out: &mut Vec<u8>, name: u32, kind: u32, flags: u64,
+                      offset: u64, size: u64, link: u32, info: u32, align: u64, entsize: u64| {
+        push_u32(out, name);
+        push_u32(out, kind);
+        push_u64(out, flags);
+        push_u64(out, 0);
+        push_u64(out, offset);
+        push_u64(out, size);
+        push_u32(out, link);
+        push_u32(out, info);
+        push_u64(out, align);
+        push_u64(out, entsize);
+    };
+    header(&mut out, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    header(&mut out, 1, SHT_PROGBITS, SHF_ALLOC_EXECUTE, text_off, code.len() as u64, 0, 0, 4, 0);
+    header(&mut out, 7, SHT_RELA, SHF_INFO_LINK, rela_off, rela.len() as u64, 3, 1, 8, 24);
+    header(&mut out, 18, SHT_SYMTAB, 0, sym_off, symtab.len() as u64, 4, 1, 8, 24);
+    header(&mut out, 26, SHT_STRTAB, 0, str_off, strtab.len() as u64, 0, 0, 1, 0);
+    header(&mut out, 34, SHT_STRTAB, 0, shstr_off, shstrtab.len() as u64, 0, 0, 1, 0);
+    out
+}
+
 fn write_u32(out: &mut [u8], at: usize, value: u32) {
     for (shift, slot) in [0u32, 8, 16, 24].iter().zip(0..4) {
         out[at + slot] = ((value >> shift) & 0xFF) as u8;

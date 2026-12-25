@@ -1,4 +1,4 @@
-use super::{executable_with_sections,pe_executable_imports,executable_with_data,
+use super::{object_file,executable_with_sections,pe_executable_imports,executable_with_data,
     CPU_TYPE_ARM64, ELF_HEADER_BYTES,
     EM_AARCH64, LOAD_ADDRESS, MACHO_PAGE,
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
@@ -349,4 +349,24 @@ fn names_text_and_data_in_the_section_table() {
     // .text covers the code, .data covers the data, .shstrtab the names.
     assert_eq!(&file[code_offset..code_offset + 4], &code[..]);
     assert_eq!(&file[code_offset + 4..code_offset + 8], &data[..]);
+}
+
+#[test]
+fn names_externals_and_relocations_in_an_object() {
+    let code = [0x00, 0x00, 0x00, 0x94, 0x00, 0x00, 0x00, 0xD4];
+    let file = object_file(&code, &[b"other_fn"], &[(0, 2, 257, 0)]);
+    // ET_REL, six sections, and the relocation entry carries the ABS64
+    // kind against the second symbol with a zero addend.
+    let shoff = 64 + code.len() + 24 + 72 + 12 + 44;
+    assert_eq!(file[16..18], [1, 0]); // e_type: ET_REL
+    assert_eq!(file[60..62], [64, 0]); // e_shentsize
+    assert_eq!(file[62..64], [6, 0]); // e_shnum
+    assert_eq!(file[64..68], &code[..]); // .text
+    let rela_at = 64 + code.len();
+    assert_eq!(&file[rela_at..rela_at + 24], &[
+            0, 0, 0, 0, 0, 0, 0, 0,
+            2, 0, 0, 0, 1, 1, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0,
+        ][..]); // offset 0, symbol 2, R_AARCH64_ABS64, addend 0
+    assert_eq!(&file[shoff..shoff + 4], &[0, 0, 0, 0][..]); // null section first
 }
