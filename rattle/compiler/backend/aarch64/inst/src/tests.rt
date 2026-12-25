@@ -1985,6 +1985,8 @@ fn encodes_halving_arithmetic_remaining_widths() {
 
 #[test]
 fn encodes_fp_divide_sqrt_and_scalar_conversions() {
+assert_eq!(fdiv_2s(0, 1, 2), Some([0x20, 0xFC, 0x22, 0x2E]));
+assert_eq!(fsqrt_2s(0, 1), Some([0x20, 0xF8, 0xA1, 0x2E]));
     assert_eq!(fdiv_4s(0, 1, 2), Some([0x20, 0xFC, 0x22, 0x6E]));
     assert_eq!(fsqrt_2d(0, 1), Some([0x20, 0xF8, 0xE1, 0x6E]));
     assert_eq!(fcvtpu_x_s(0, 1), Some([0x20, 0x00, 0x29, 0x9E]));

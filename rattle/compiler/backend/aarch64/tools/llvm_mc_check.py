@@ -2765,6 +2765,19 @@ def sri_d(rd, rn, shift):
 def sli_d(rd, rn, shift):
     return _shimm_d(0x7F405400, rd, rn, shift)
 
+
+
+def fdiv_2s(rd, rn, rm):
+    return _vec3(0x2E20FC00, rd, rn, rm)
+
+
+def fdiv_2d(rd, rn, rm):
+    return _vec3(0x6E60FC00, rd, rn, rm)
+
+
+def fsqrt_2s(rd, rn):
+    return _fconv(0x2EA1F800, 0x2EA1F800, True, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6494,7 +6507,7 @@ MODEL = {f.__name__: f for f in (
     sqshrun_2s_d, sqshrun2_4s_d, sqshrn_2s_d, uqshrn_8b_h, uqshrn_4h_s, uqshrn_2s_d, uqshrn2_16b_h, uqrshrn_2s_d, sqrshrn_2s_d, sqrshrn_4h_s, sqrshrun_4h_s, sqrshrun_2s_d, sqrshrun2_4s_d,
     sqshl_4h, uqshl_4h, sqrshl_4h, uqrshl_4h, sqshlu_4h_b,
     fsqrt_s, fsqrt_d, fcvtzs_w_s, fcvtzu_w_s, fcvtas_w_d, fcvtms_w_s, fcvtpu_w_s,
-    addhn2_8h_s, raddhn2_8h_s, subhn2_4s_d, rsubhn2_8h_s,
+    fdiv_2s, fdiv_2d, fsqrt_2s, addhn2_8h_s, raddhn2_8h_s, subhn2_4s_d, rsubhn2_8h_s,
     sri_2d, sli_2d, sri_4s, sli_4s, sri_8h, sli_8h, sshl_16b, ushl_16b, srshl_16b,
     urshl_16b,
     umaxp_8h,
@@ -7530,6 +7543,13 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fdiv_2s":
+        return f"fdiv v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fdiv_2d":
+        return f"fdiv v{a[0]}.2d, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "fsqrt_2s":
+        return f"fsqrt v{a[0]}.2s, v{a[1]}.2s"
+
     if name == "sshl_d":
         return f"sshl d{a[0]}, d{a[1]}, d{a[2]}"
     if name == "ushl_d":

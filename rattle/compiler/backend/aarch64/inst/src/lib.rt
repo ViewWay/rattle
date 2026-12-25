@@ -8939,6 +8939,19 @@ pub fn sli_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
     shift_imm_d(0x7F40_5400, rd, rn, shift)
 }
 
+// The FP divide on the narrow-vector tile and the square root on the
+// 2S tile, completing the FDIV/FSQRT grids.
+
+/// Encodes `FDIV Vd.2S, Vn.2S, Vm.2S`.
+pub fn fdiv_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E20_FC00, rd, rn, rm)
+}
+
+/// Encodes `FSQRT Vd.2S, Vn.2S`.
+pub fn fsqrt_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA1_F800, 0x2EA1_F800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
