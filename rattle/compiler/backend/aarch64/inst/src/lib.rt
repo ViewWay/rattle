@@ -9834,6 +9834,29 @@ pub fn usra_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
     scalar_shift_d(0x7F40_1400, rd, rn, 128 - shift as u32)
 }
 
+// The bit-select cells the 16B forms were alone with — the family
+// exists only on the byte tiles, which the 2D/4S probes settled.
+
+/// Encodes `BSL Vd.8B, Vn.8B, Vm.8B`.
+pub fn bsl_8b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2E62_1C00, rd, rn, rm)
+}
+
+/// Encodes `BIT Vd.16B, Vn.16B, Vm.16B`.
+pub fn bit_16b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6EA2_1C00, rd, rn, rm)
+}
+
+/// Encodes `BIT Vd.8B, Vn.8B, Vm.8B`.
+pub fn bit_8b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2EA2_1C00, rd, rn, rm)
+}
+
+/// Encodes `BIF Vd.8B, Vn.8B, Vm.8B`.
+pub fn bif_8b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x2EE2_1C00, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

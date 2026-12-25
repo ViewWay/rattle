@@ -3364,6 +3364,23 @@ def usra_d(rd, rn, shift):
         return None
     return _ssd(0x7F401400, rd, rn, 128 - shift)
 
+
+
+def bsl_8b(rd, rn, rm):
+    return _vec3(0x2E621C00, rd, rn, rm)
+
+
+def bit_16b(rd, rn, rm):
+    return _vec3(0x6EA21C00, rd, rn, rm)
+
+
+def bit_8b(rd, rn, rm):
+    return _vec3(0x2EA21C00, rd, rn, rm)
+
+
+def bif_8b(rd, rn, rm):
+    return _vec3(0x2EE21C00, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -7124,6 +7141,7 @@ MODEL = {f.__name__: f for f in (
     fabd_4s, fabs_2s, fneg_2s,
     sqshrn_b, sqshrn_h, sqshrn_s, sqshrun_b, sqshrun_h, sqshrun_s, uqshrn_b, uqshrn_h, uqshrn_s, uqrshrn_b, uqrshrn_h, uqrshrn_s, sqrshrn_b, sqrshrn_h, sqrshrn_s, sqrshrun_b, sqrshrun_h, sqrshrun_s,
     shl_d, ssra_d, usra_d,
+    bsl_8b, bit_16b, bit_8b, bif_8b,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -8175,6 +8193,15 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "bsl_8b":
+        return f"bsl v{a[0]}.8B, v{a[1]}.8B, v{a[2]}.8B"
+    if name == "bit_16b":
+        return f"bit v{a[0]}.16B, v{a[1]}.16B, v{a[2]}.16B"
+    if name == "bit_8b":
+        return f"bit v{a[0]}.8B, v{a[1]}.8B, v{a[2]}.8B"
+    if name == "bif_8b":
+        return f"bif v{a[0]}.8B, v{a[1]}.8B, v{a[2]}.8B"
+
     if name == "shl_d":
         return f"shl d{a[0]}, d{a[1]}, #{a[2]}"
     if name == "ssra_d":
