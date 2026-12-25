@@ -63,3 +63,32 @@ reference in place narrowed the requirement further:
    function starts naming the entry, and a symbol table consistent
    with the trie — the segments' file ranges packed page-aligned and
    non-overlapping.
+
+
+## The from-scratch wrapper now signs
+
+The third round cracked the remaining format bugs, each found by
+bisecting the unsigned reference one command at a time:
+
+1. `LC_LOAD_DYLINKER`'s string offset is 12 — the path begins right
+   after the name-offset field, and `cmdsize` 32 is 12 plus the
+   padded path; a first draft declared offset 1.
+2. `LC_LOAD_DYLIB` has no linkage fields: `cmd, cmdsize, name-offset,
+   timestamp, current-version, compat-version` — twenty bytes — then
+   the path; a first draft appended three phantom fields, making the
+   real length 60 against a declared 56.
+3. The `__LINKEDIT` `filesize` sits at segment offset 48 (not 56,
+   which is `maxprot`) and must cover the whole remaining page so
+   the appended signature has room; a tight filesize fails strict
+   validation at signing time.
+4. The chained-fixups blob has **no magic**: its first field is
+   `fixups_version` 0, then starts-offset, starts-count,
+   imports-offset, imports-count, symbols-offset, symbols-count. A
+   blob starting with a made-up magic is rejected as unrecognized.
+
+With those fixes the from-scratch sixteen-command wrapper signs and
+passes `codesign --verify --strict`. Its last obstacle is runtime:
+dyld performs one bind of a null symbol (`bind#0 -> 0x0 <(null)>`)
+and aborts — the chained-fixups header's starts table is the
+suspect, and the proven workaround stays the mutation path until
+that table is written correctly.
