@@ -53,6 +53,12 @@ The raw pieces the thread path needs, each with its kernel protocol:
 
 ## macOS and Windows
 
+`darwin_mmap_anonymous_leaf` folds the R+W private-anonymous-JIT page
+over the length in X1 — the code-capable page a thread spawner needs
+before planting its trampoline.
+
+## macOS and Windows
+
 `hello_macos` uses `SVC #0x80` with the syscall number in X16
 (`write` 4, `exit` 1); `hello_windows_block` calls `KERNEL32.dll`
 through the import-address table a `link::pe_executable` writes. The

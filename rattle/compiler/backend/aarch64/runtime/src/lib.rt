@@ -410,6 +410,30 @@ pub fn exit_thread_leaf() -> Result<Vec<u8>, AssembleError> {
     a.finish()
 }
 
+/// A Darwin leaf for `mmap(0, X1, PROT_READ|PROT_WRITE,
+/// MAP_PRIVATE|MAP_ANON|MAP_JIT, -1, 0)` through `SVC #0x80` — the
+/// number in X16, the anonymous-and-JIT flags the Apple silicon ABI
+/// expects for a code-capable page.
+pub const DARWIN_SYS_MMAP: u16 = 197;
+
+pub const DARWIN_PROT_READ_WRITE: u64 = 0x3;
+
+pub const DARWIN_MAP_PRIVATE_ANON_JIT: u64 = 0x1802;
+
+pub fn darwin_mmap_anonymous_leaf() -> Result<Vec<u8>, AssembleError> {
+    let mut a = Assembler::new();
+    a.emit(movz_x(0, 0, 0).unwrap()); // the kernel picks the address
+    a.emit(mov_x(2, 1).unwrap()); // the length rides X1
+    a.emit(movz_x(3, 0, DARWIN_PROT_READ_WRITE as u16).unwrap());
+    a.emit(movz_x(4, 0, DARWIN_MAP_PRIVATE_ANON_JIT as u16).unwrap());
+    a.emit(movn_x(5, 0, 0).unwrap()); // the fd -1
+    a.emit(movz_x(6, 0, 0).unwrap()); // the offset 0
+    a.emit(movz_x(16, 0, DARWIN_SYS_MMAP).unwrap());
+    a.emit(svc_0x80());
+    a.emit(ret_x(30));
+    a.finish()
+}
+
 /// A Linux entry point: write `MESSAGE` to the standard output, then exit
 /// with status 0. The message follows the code, addressed relative to the PC.
 pub fn hello_start() -> Result<Vec<u8>, AssembleError> {
