@@ -1021,6 +1021,23 @@ pub fn object_file_with_data(
     out
 }
 
+/// Applies `R_AARCH64_ABS64` relocations: each `(offset, symbol,
+/// addend)` patch writes `symbol's value + addend` as a little-endian
+/// word at `offset` of the code. The symbol values come from the
+/// layout the caller chose — `other_fn` at the address the executable
+/// gave it, a section symbol at its section's address.
+pub fn apply_abs64_relocations(
+    mut code: Vec<u8>,
+    relocations: &[(u32, u64, i64)],
+) -> Vec<u8> {
+    for (offset, value, addend) in relocations {
+        let at = *offset as usize;
+        let word = ((*value as i64) + addend) as u64;
+        code[at..at + 8].copy_from_slice(&word.to_le_bytes());
+    }
+    code
+}
+
 fn write_u32(out: &mut [u8], at: usize, value: u32) {
     for (shift, slot) in [0u32, 8, 16, 24].iter().zip(0..4) {
         out[at + slot] = ((value >> shift) & 0xFF) as u8;
