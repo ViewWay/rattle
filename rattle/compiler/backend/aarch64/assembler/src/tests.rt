@@ -106,3 +106,19 @@ fn reports_a_branch_that_is_too_far_and_a_label_that_is_unbound() {
     assert_eq!(a.position(), 0);
     assert_eq!(a.finish(), Ok(Vec::new()));
 }
+
+#[test]
+fn emit_bytes_rounds_up_with_zeros_and_reports_positions() {
+    let mut a = Assembler::new();
+    let label = a.label_here();
+    a.emit(nop());
+    assert_eq!(a.label_position(label), Some(0));
+    a.emit_bytes(&[0x11, 0x22, 0x33, 0x44, 0x55]);
+    // Five bytes round up to two words, the second padded with zeros.
+    assert_eq!(a.finish(), Ok(bytes(&[
+            nop(),
+            [0x11, 0x22, 0x33, 0x44],
+            [0x55, 0x00, 0x00, 0x00],
+        ])));
+    assert_eq!(a.label_position(label), Some(0));
+}

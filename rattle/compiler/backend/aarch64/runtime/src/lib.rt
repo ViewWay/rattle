@@ -67,9 +67,7 @@ pub fn hello_macos() -> Result<Vec<u8>, AssembleError> {
     a.emit(movz_x(DARWIN_NUMBER_REGISTER, 0, DARWIN_SYS_EXIT).unwrap());
     a.emit(svc_0x80());
     a.bind(message);
-    for word in MESSAGE.chunks(4) {
-        a.emit([word[0], word[1], word[2], word[3]]);
-    }
+    a.emit_bytes(&MESSAGE);
     a.finish()
 }
 
@@ -226,9 +224,7 @@ pub fn hello_start() -> Result<Vec<u8>, AssembleError> {
     a.emit(movz_x(8, 0, SYS_EXIT_GROUP).unwrap());
     a.emit(svc0());
     a.bind(message);
-    for word in MESSAGE.chunks(4) {
-        a.emit([word[0], word[1], word[2], word[3]]);
-    }
+    a.emit_bytes(&MESSAGE);
     a.finish()
 }
 
@@ -274,12 +270,8 @@ pub fn hello_windows_block() -> Result<Vec<u8>, AssembleError> {
     a.emit(ldr_x_uimm(9, 9, 16).unwrap());
     a.emit(blr_x(9).unwrap());
     a.bind(message);
-    for word in MESSAGE.chunks(4) {
-        a.emit([word[0], word[1], word[2], word[3]]);
-    }
+    a.emit_bytes(&MESSAGE);
     a.bind(table);
-    for _ in 0..6 {
-        a.emit([0, 0, 0, 0]);
-    }
+    a.emit_bytes(&[0u8; 24]);
     a.finish()
 }
