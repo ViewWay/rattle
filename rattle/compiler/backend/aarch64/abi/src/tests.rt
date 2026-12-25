@@ -6,7 +6,8 @@
 use super::{
     aligned_stack_size, integer_argument_register, integer_result_register,
     simd_composite, simd_composite_fits, FieldKind, SimdComposite,
-    stack_integer_argument_offset, callee_saved, composite_by_reference,
+    stack_integer_argument_offset, fp_argument_register,
+    stack_fp_argument_offset, stack_simd_composite_offset, callee_saved, composite_by_reference,
     passed_composite_size, red_zone_bytes, reserves_platform_register, stack_argument_alignment,
     aligns_register_pairs, caller_extends_narrow_arguments, variadic_arguments, Platform, Variadic,
     FIRST_CALLEE_SAVED, FRAME_POINTER_REGISTER, INDIRECT_RESULT_REGISTER, LAST_CALLEE_SAVED,
@@ -142,4 +143,20 @@ fn differs_between_linux_macos_and_windows() {
     assert_eq!(red_zone_bytes(Platform::Linux), 0);
     assert_eq!(red_zone_bytes(Platform::Macos), 128);
     assert_eq!(red_zone_bytes(Platform::Windows), 16);
+}
+
+#[test]
+fn places_fp_arguments_in_v0_to_v7_and_later_ones_on_the_stack() {
+    for index in 0..8u8 {
+        assert_eq!(fp_argument_register(index), Some(index));
+    }
+    assert_eq!(fp_argument_register(8), None);
+    assert_eq!(stack_fp_argument_offset(8), Some(0));
+    assert_eq!(stack_fp_argument_offset(9), Some(8));
+    assert_eq!(stack_fp_argument_offset(7), None);
+    // An HFA of two doubles occupies two slots; the stack placement is
+    // by the composite's own argument index, not by slot count.
+    assert_eq!(stack_simd_composite_offset(8, 2), Some(0));
+    assert_eq!(stack_simd_composite_offset(9, 2), Some(8));
+    assert_eq!(stack_simd_composite_offset(8, 0), None);
 }

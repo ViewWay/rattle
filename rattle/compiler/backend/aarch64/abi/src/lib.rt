@@ -254,3 +254,28 @@ pub fn aligned_stack_size(bytes: u32) -> Option<u32> {
 pub fn stack_integer_argument_offset(index: u32) -> Option<u32> {
     index.checked_sub(8)?.checked_mul(8)
 }
+
+/// The AAPCS64 V-register carrying the floating-point or vector argument
+/// at `index`: V0 through V7, with later arguments on the stack.
+pub fn fp_argument_register(index: u8) -> Option<u8> {
+    if index < 8 {
+        Some(index)
+    } else {
+        None
+    }
+}
+
+/// The byte offset of a later floating-point or vector argument in its
+/// 8-byte stack slot; indices 0 through 7 are in registers.
+pub fn stack_fp_argument_offset(index: u32) -> Option<u32> {
+    index.checked_sub(8)?.checked_mul(8)
+}
+
+/// The byte offset of a later HFA or HVA composite on the stack: the
+/// whole composite occupies consecutive 8-byte slots, rounded up.
+pub fn stack_simd_composite_offset(index: u32, slots: u32) -> Option<u32> {
+    if slots == 0 {
+        return None;
+    }
+    index.checked_sub(8)?.checked_mul(8)
+}
