@@ -101,3 +101,16 @@ pub fn argument_register(index: u8) -> Option<u8> {
 pub fn svc0() -> [u8; 4] {
     0xD400_0001u32.to_le_bytes()
 }
+
+/// The auxiliary-vector keys the runtime reads, numbered as the kernel
+/// stacks them at entry: the program headers, the base of their load
+/// addresses, the page size, the entry point, a random sixteen bytes
+/// for the stack canary, and the null that ends the vector.
+pub const AT_NULL: u64 = 0;
+pub const AT_PHDR: u64 = 3;
+pub const AT_PHENT: u64 = 4;
+pub const AT_PHNUM: u64 = 5;
+pub const AT_PAGESZ: u64 = 6;
+pub const AT_BASE: u64 = 7;
+pub const AT_ENTRY: u64 = 9;
+pub const AT_RANDOM: u64 = 25;

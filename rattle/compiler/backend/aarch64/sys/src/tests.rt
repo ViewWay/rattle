@@ -3,7 +3,8 @@
 
 //! The AArch64 syscall numbers are the asm-generic table, not the x86-64 one.
 
-use super::{
+use super::{AT_BASE, AT_ENTRY, AT_NULL, AT_PAGESZ, AT_PHDR,
+    AT_PHENT, AT_PHNUM, AT_RANDOM,
     NUMBER_REGISTER, RESULT_REGISTER, SIGNAL_SET_BYTES, SYS_BRK, SYS_CLOCK_GETTIME, SYS_CLONE,
     SYS_CLOSE, SYS_EXECVE, SYS_EXIT, SYS_EXIT_GROUP, SYS_FUTEX, SYS_GETPID, SYS_GETRANDOM,
     SYS_GETRLIMIT, SYS_GETTID, SYS_MADVISE, SYS_MMAP, SYS_MPROTECT, SYS_MREMAP, SYS_MUNMAP,
@@ -62,4 +63,16 @@ fn describes_the_call_convention() {
 #[test]
 fn encodes_svc_zero() {
     assert_eq!(svc0(), [0x01, 0x00, 0x00, 0xD4]);
+}
+
+#[test]
+fn numbers_the_auxiliary_vector_keys_as_the_kernel_stacks_them() {
+    assert_eq!(AT_NULL, 0);
+    assert_eq!(AT_PHDR, 3);
+    assert_eq!(AT_PHENT, 4);
+    assert_eq!(AT_PHNUM, 5);
+    assert_eq!(AT_PAGESZ, 6);
+    assert_eq!(AT_BASE, 7);
+    assert_eq!(AT_ENTRY, 9);
+    assert_eq!(AT_RANDOM, 25);
 }
