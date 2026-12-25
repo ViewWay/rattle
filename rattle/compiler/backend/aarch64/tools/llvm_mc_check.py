@@ -3381,6 +3381,27 @@ def bit_8b(rd, rn, rm):
 def bif_8b(rd, rn, rm):
     return _vec3(0x2EE21C00, rd, rn, rm)
 
+
+
+def bti_c():
+    return le(0xd503245f)
+
+
+def bti_j():
+    return le(0xd503249f)
+
+
+def bti_jc():
+    return le(0xd50324df)
+
+
+def pacibsp():
+    return le(0xd503237f)
+
+
+def autibsp():
+    return le(0xd50323ff)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -7142,6 +7163,7 @@ MODEL = {f.__name__: f for f in (
     sqshrn_b, sqshrn_h, sqshrn_s, sqshrun_b, sqshrun_h, sqshrun_s, uqshrn_b, uqshrn_h, uqshrn_s, uqrshrn_b, uqrshrn_h, uqrshrn_s, sqrshrn_b, sqrshrn_h, sqrshrn_s, sqrshrun_b, sqrshrun_h, sqrshrun_s,
     shl_d, ssra_d, usra_d,
     bsl_8b, bit_16b, bit_8b, bif_8b,
+    bti_c, bti_j, bti_jc, pacibsp, autibsp,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -8193,6 +8215,17 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "bti_c":
+        return "BTI C"
+    if name == "bti_j":
+        return "BTI J"
+    if name == "bti_jc":
+        return "BTI JC"
+    if name == "pacibsp":
+        return "PACIBSP"
+    if name == "autibsp":
+        return "AUTIBSP"
+
     if name == "bsl_8b":
         return f"bsl v{a[0]}.8B, v{a[1]}.8B, v{a[2]}.8B"
     if name == "bit_16b":

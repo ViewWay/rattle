@@ -9857,6 +9857,35 @@ pub fn bif_8b(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x2EE2_1C00, rd, rn, rm)
 }
 
+// The branch-target identification hints and the pointer-auth
+// prologue/epilogue pair, constants in the hint space the baseline
+// accepts.
+
+/// Encodes `BTI C`.
+pub fn bti_c() -> [u8; 4] {
+    0xd503245f.to_le_bytes()
+}
+
+/// Encodes `BTI J`.
+pub fn bti_j() -> [u8; 4] {
+    0xd503249f.to_le_bytes()
+}
+
+/// Encodes `BTI JC`.
+pub fn bti_jc() -> [u8; 4] {
+    0xd50324df.to_le_bytes()
+}
+
+/// Encodes `PACIBSP`.
+pub fn pacibsp() -> [u8; 4] {
+    0xd503237f.to_le_bytes()
+}
+
+/// Encodes `AUTIBSP`.
+pub fn autibsp() -> [u8; 4] {
+    0xd50323ff.to_le_bytes()
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
