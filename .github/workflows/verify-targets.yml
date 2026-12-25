@@ -13,6 +13,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  acceptance:
+    # The fast gate: the encoder battery, the image builders and the
+    # ledger-versus-documents drift check, all without building the compiler.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install LLVM
+        run: sudo apt-get update && sudo apt-get install -y llvm
+      - name: Acceptance battery
+        working-directory: rattle/compiler/backend/aarch64
+        run: python3 tools/acceptance_check.py
   stage1:
     uses: ./.github/workflows/bootstrap-stage.yml
     with:

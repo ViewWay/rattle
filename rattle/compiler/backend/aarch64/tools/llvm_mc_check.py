@@ -8909,6 +8909,8 @@ def check_macho(path: Path) -> int:
 
 
 PE_IMAGE_BASE = 0x140000000  # link::PE_IMAGE_BASE, the PE image base
+PE_SECTION_RVA = 0x1000      # link::PE_SECTION_RVA
+PE_FILE_ALIGNMENT = 0x200    # link::PE_FILE_ALIGNMENT
 
 # baseline::CheckedOp::Div: CMP X9, #0 / CMN X9, #1 / NEG$ X12, X10, the two
 # tests before SDIV (a zero divisor and MIN / -1).
@@ -8965,10 +8967,16 @@ def build_pe(block: bytes, iat_offset: int, dll: bytes, names) -> bytes:
     return bytes(out)
 
 
+WINDOWS_DLL = b"KERNEL32.dll"
+WINDOWS_IMPORTS = [b"GetStdHandle", b"WriteFile", b"ExitProcess"]
+
 def check_pe(path: Path) -> int:
     """Builds the Windows hello executable and shows it to llvm-readobj and
     llvm-objdump. It cannot run here: Windows on ARM64 would."""
-    block, text = windows_hello_block()
+    words, text = model_words()["windows_hello_code"]
+    # The block is the code, then the message, then the six IAT words as
+    # zeros: `runtime::hello_windows_block`'s layout, IAT at byte 92.
+    block = bytes(b for w in words for b in w) + RUNTIME_MESSAGE + b"\x00" * 24
     image = build_pe(block, 92, WINDOWS_DLL, WINDOWS_IMPORTS)
     path.write_bytes(image)
     image = path.read_bytes()

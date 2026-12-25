@@ -39,7 +39,7 @@ Mach-O hello prints its message after `codesign -s -` signs it.
   specification text `aapcs64/aapcs64.rst` (ARM-software/abi-aa): r0-r7 carry
   arguments and results, "SP mod 16 = 0", and later arguments start at SP in
   slots rounded to 8 bytes.
-- All 993 test vectors against an independent Python model of the
+- All 1331 bit-exact vectors against an independent Python model of the
   encoders, `tools/llvm_mc_check.py` (whose bitmask encoder is itself checked
   against ARM's `DecodeBitMasks` rule), which also assembles each vector's
   instruction with LLVM's `llvm-mc` for a third opinion (see below).
@@ -65,6 +65,7 @@ python3 tools/llvm_mc_check.py --llvm-mc /opt/homebrew/opt/llvm/bin/llvm-mc \
     --triple aarch64-linux-gnu --triple arm64-apple-darwin --triple aarch64-pc-windows-msvc
 python3 tools/llvm_mc_check.py --elf    # writes /tmp/rattle-aarch64-hello.elf
 python3 tools/elf_emu_check.py          # runs both without qemu: hello, exit 42
+python3 tools/acceptance_check.py       # the whole battery, plus the documents' numbers
 python3 tools/llvm_mc_check.py --macho  # /tmp/rattle-macos-hello and /tmp/rattle-macos-return (exit 42)
 python3 tools/llvm_mc_check.py --pe      # writes /tmp/rattle-windows-hello.exe (runs on Windows on ARM64)
 python3 tools/llvm_mc_check.py --static  # the encoders' constants against the model's
