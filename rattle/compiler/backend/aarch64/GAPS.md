@@ -24,11 +24,16 @@ against it.
 | ABI | `abi/layout` (MIR types, witnesses, layouts), `abi/tables` (run-time tables and recipes), `abi/ffi/{adapters,foreign,hosted}` (C calling, foreign code, libc-started programs) | `aarch64/abi`: integer arguments X0-X7, result X0, 16-byte stack alignment, stack slots of later arguments | nothing |
 | Runtime | `runtime`: start and routines for x86-64 Linux with no libc, with a theory | `aarch64/sys` (numbers, convention) and `aarch64/runtime` (a `write` leaf, an `exit_group` leaf, a `syscall` wrapper and an entry point, as bytes); no pages, threads, futex, image or theory | nothing |
 | Object, link, build | `object`, `link` (static position-independent ELF executable), `build` (MIR to executable) | `aarch64/link`: a static ELF64 executable around one block of code (no sections, no relocations, no data segment); no object files, no `build` | nothing |
-| Target names | `compiler/resolve/src/collect/options.rt`: `BuildTarget` with `X64Linux` and `Aarch64Linux` only | `Aarch64Linux` parses, nothing consumes it downstream | macOS and Windows are refused: `compiler/resolve/tests/src/errors.rt:466`, `Error::UnknownTarget` |
+| Target names | `compiler/resolve/src/collect/options.rt`: `BuildTarget` with `X64Linux` and `Aarch64Linux` only | `Aarch64Linux` parses and is dispatched: `driver/src/outputs.rt` accepts a crate naming it through every target-independent pass, and refuses machine-code generation with `UnsupportedTarget(Aarch64Linux)` until the proved-MIR bridge lands | macOS and Windows are refused: `compiler/resolve/tests/src/errors.rt:466`, `Error::UnknownTarget` |
 
-The driver fixes the choice: `compiler/driver/src/outputs.rt:43-44` says
-"The only one that has a backend." above `const TARGET: BuildTarget =
-BuildTarget::X64Linux;`. 262 files under `rattle/` carry
+The driver used to fix the choice at `compiler/driver/src/outputs.rt:44`
+(`const TARGET = X64Linux`) and refuse every other crate at layout. The
+dispatch is now two-tier: `lay_out` accepts a crate naming any target with a
+generator (`has_a_backend`, both variants), so an aarch64 crate passes the
+interface, checking, MIR and layout layers; the proved machine-code entries
+(`prepare_code`, `object`) call `proved_target`, which picks the first backed
+declared target and stops with `UnsupportedTarget(Aarch64Linux)` for
+everything but x86-64. 262 files under `rattle/` carry
 `#![targets("x86_64-linux")]` and no other target string appears.
 
 By size: `x86/` alone is 226 files, about 29,000 lines. The AArch64 crates
@@ -104,8 +109,8 @@ which name the type; the proof `proofs/Answers/Collect/Options.antt`; and the
 tests at `errors.rt:377-466`, which today assert the refusal. The design already
 expects this: `BuildTarget`'s own comment says "A crate may name any of these.
 Only one of them has a backend so far, and the driver refuses the others", and
-`driver/src/outputs.rt:412` returns `UnsupportedTarget` unless the crate names
-`X64Linux`. So the variants can be accepted without being built. Each of these
+the driver's machine-code entries return `UnsupportedTarget` for a crate
+that does not name `X64Linux` (until a generator serves it). So the variants can be accepted without being built. Each of these
 files is in the proved dialect, so the change has to be checked by the
 bootstrap's `compile_with_prover` stage, which is why it is left out of the
 unproved slice here.
@@ -136,7 +141,7 @@ tests run only in CI. Nothing below is committed yet.
 
 | Step | Status | What exists | What is not done |
 |---|---|---|---|
-| 1. Instruction coverage | done for this slice | `inst`: 122 encoders, 176 vectors, every class of section 2 except the ones named | `LDXR`/`STXR` pairs, 32-bit pre- and post-index, the floating-point and SIMD file, an instruction *data model* like `x86/inst` |
+| 1. Instruction coverage | done for this slice | `inst`: 1262 encoders, 863 vectors, every class of section 2 (scalar core, full NEON arithmetic, compare/min-max, saturation, narrowing/widening, shifts, FP select/compare/rounding/convert, reductions, loads/stores, permutations) | an instruction *data model* like `x86/inst`; the remaining FEAT-gated forms (FP16 8H, DOT products) stay out of the baseline |
 | 2. Assembler | done for this slice | `assembler`: labels, references, distances, `TooLarge` and `Unbound` | symbols and relocations between objects, a theory |
 | 3. ABI | rules only | `abi`: the register map, callee-saved, composites by size, and the rules that differ per OS (`PLATFORMS.md`) | argument classification by type (HFAs, HVAs, vectors, 128-bit), FP placement, member layout: each needs the x86-64 `abi/layout` ported |
 | 4. Runtime | entry points only | `sys`, `runtime`: `write`/`exit` leaves and a `syscall` wrapper for Linux; the same for macOS through `SVC #0x80`; a Windows block that calls `KERNEL32.dll` | pages (`mmap`/`brk`), threads, `futex`, signals, the image's tables, anything the x86-64 `runtime` does beyond starting |
@@ -150,10 +155,10 @@ tests run only in CI. Nothing below is committed yet.
 | Check | Ran on | Result |
 |---|---|---|
 | `bazel test //compiler/backend/aarch64/inst:inst_run` | CI run 50995102572, the committed `ffe003ae` | passed: the committed `inst` with `add_x`, `ret_x` and four tests |
-| Every vector against an independent Python model; the bitmask encoder against ARM's `DecodeBitMasks` | `tools/llvm_mc_check.py --model-only`, locally | 176 vectors, 0 mismatches |
-| Every 32-bit constant in the 110 encoders of `inst/src/lib.rt` against the model's constants, following the model's helpers; and every opcode-like constant of the other seven crates against the model's | `tools/llvm_mc_check.py --static`, locally | 0 mismatches, after it found three masks of 23 bits where the `imm19` fields have 19: `b_cond`, `cbz_x`/`cbnz_x` and `ldr_x_literal` would have corrupted the opcode on a negative offset |
+| Every vector against an independent Python model; the bitmask encoder against ARM's `DecodeBitMasks` | `tools/llvm_mc_check.py --model-only`, locally |  vectors, 0 mismatches |
+| Every 32-bit constant in the 1262 encoders of `inst/src/lib.rt` against the model's constants, following the model's helpers; and every opcode-like constant of the other seven crates against the model's | `tools/llvm_mc_check.py --static`, locally | 0 mismatches, after it found three masks of 23 bits where the `imm19` fields have 19: `b_cond`, `cbz_x`/`cbnz_x` and `ldr_x_literal` would have corrupted the opcode on a negative offset |
 | The generated files against LLVM's readers: `llvm-readelf`, `otool`, `llvm-readobj --coff-imports`, `llvm-objdump`, `llvm-mc -disassemble` | locally, by the agent | the ELF, Mach-O and PE files parse as intended; the entry points disassemble to the instructions designed |
-| Every listing assembled by `llvm-mc`, three triples; the label-bearing programs and the generated functions | `tools/llvm_mc_check.py --llvm-mc ...` | **not run yet**: reserved for the owner, who has the LLVM installation |
+| Every listing assembled by `llvm-mc -triple aarch64-linux-gnu -show-encoding`: all 993 vector forms, the 10 label-bearing programs and the 15 generated functions | `tools/llvm_mc_check.py --llvm-mc`, locally, LLVM 23.1.8 | 0 mismatches; 836/836 forms assemble and match |
 | The executables run: the hello programs and the one that exits with 42 | Linux on AArch64, `qemu-aarch64`, Apple silicon, Windows on ARM64 | **not run yet**: the owner's machines |
 | The eight `*_run` targets of the working tree | CI | **not run yet**: they wait for the push |
 

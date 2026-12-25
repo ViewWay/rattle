@@ -60,20 +60,22 @@ The macOS kernel is xnu; its sources are `apple-oss-distributions/xnu`.
 | The numbers are the BSD ones: `exit` is 1, `read` 3, `write` 4 | `bsd/kern/syscalls.master`: "1 AUE_EXIT ... int exit(int rval)", "4 AUE_NULL ... write(int fd, user_addr_t cbuf, user_size_t nbyte)" |
 | The number travels in X16, the arguments in X0-X5, and the trap is `SVC #0x80` | `libsyscall/custom/SYS.h`: "ARM64 system call interface: `mov x16, #(num)` / `svc #SWI_SYSCALL` / `b.cc 2f`"; `SWI_SYSCALL` is `0x80` in `osfmk/mach/arm/vm_param.h` |
 | A set carry flag reports an error, with its number in X0 | the same `b.cc 2f`: success falls through, an error calls the C error handler |
-| A program with no dynamic linker must carry `LC_UNIXTHREAD`; the kernel ignores `LC_MAIN`'s entry offset | `bsd/kern/mach_loader.c`: "kernel does *not* use entryoff from LC_MAIN. Dyld uses it." |
-| The thread state is x0-x28, FP, LR, SP, PC, then CPSR and flags as 32-bit halves: 68 words | `osfmk/mach/arm/_structs.h`, `struct arm_thread_state64` |
+| The kernel does not start `LC_UNIXTHREAD` programs on Apple silicon: the kernel ignores `LC_MAIN`'s entry offset, but modern macOS's AppleSystemPolicy also kills a main executable that carries `LC_UNIXTHREAD`, and a purely static arm64 executable even when `ld -adhoc_codesign` signed it. The program must go through dyld | `bsd/kern/mach_loader.c`: "kernel does *not* use entryoff from LC_MAIN. Dyld uses it."; verified on this machine 2026-12-24: `LC_UNIXTHREAD` and static layouts both die with `AppleSystemPolicy: Security policy would not allow process`, a `LC_LOAD_DYLINKER` + `LC_MAIN` layout runs |
+| A main executable goes through dyld: `LC_LOAD_DYLINKER` for `/usr/lib/dyld` and `LC_MAIN | LC_REQ_DYLD` with the entry as a file offset | the same probe; the smallest working layout is `__PAGEZERO`, a one-page `__TEXT` (vmsize = filesize = 16 KiB, the arm64 page), a `__LINKEDIT` over the signature, `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` (macOS 11.0) and `LC_CODE_SIGNATURE`, with flags `MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL | MH_PIE` |
+| Every arm64 executable carries at least an ad-hoc code signature; the slot is a 12-byte empty SuperBlob (`fade0cc0`, 12, 0) that `codesign -s - <file>` rewrites into the real signature | verified on this machine: the unsigned file is SIGKILLed; after `codesign -s -` it runs |
 
 In `runtime/`: `DARWIN_SYS_WRITE`, `DARWIN_SYS_EXIT`, `DARWIN_NUMBER_REGISTER`, `svc_0x80`,
 `darwin_write_leaf`, `darwin_exit_leaf` and `hello_macos`. In `link/`:
-`macho_executable`, with one `__TEXT` segment, no sections and a `LC_UNIXTHREAD`
-whose program counter is the first code byte.
+`macho_executable`, with `__PAGEZERO`, a one-page `__TEXT`, a `__LINKEDIT`
+holding the signature placeholder, `LC_LOAD_DYLINKER`, `LC_MAIN` and
+`LC_BUILD_VERSION`.
 
 ## Executable formats
 
 | Platform | Format | Writer |
 |---|---|---|
 | Linux | ELF64, `EM_AARCH64`, one `PT_LOAD` | `link::executable` |
-| macOS | Mach-O 64, `CPU_TYPE_ARM64`, `MH_EXECUTE`, `LC_SEGMENT_64` + `LC_UNIXTHREAD` | `link::macho_executable` |
+| macOS | Mach-O 64, `CPU_TYPE_ARM64`, `MH_EXECUTE`, dyld handoff (`LC_LOAD_DYLINKER` + `LC_MAIN`), signature slot for `codesign -s -` | `link::macho_executable` |
 | Windows | PE32+, machine `0xAA64`, one `.text` section, an import directory for `KERNEL32.dll` | `link::pe_executable` |
 
 Windows has no system call instruction for user programs: a program reaches the kernel

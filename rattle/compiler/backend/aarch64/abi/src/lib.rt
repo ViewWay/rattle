@@ -76,6 +76,71 @@ pub const LAST_CALLEE_SAVED_FLOAT: u8 = 15;
 /// replaced by a pointer.
 pub const COMPOSITE_IN_REGISTERS_MAX: usize = 16;
 
+/// One member of a composite argument, as far as the SIMD-composite
+/// classification cares: a half-precision, single- or double-precision
+/// scalar, a vector of so many bytes, or anything else (which makes the
+/// composite an ordinary one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldKind {
+    Half,
+    Float,
+    Double,
+    Vector(u32),
+    Other,
+}
+
+/// A composite the ABI carries in V registers: a homogeneous floating-point
+/// aggregate of `members` scalars, or a homogeneous short vector aggregate
+/// of `members` vectors of `vector_bytes` bytes each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SimdComposite {
+    Hfa(u8),
+    Hva(u8, u32),
+}
+
+/// Classifies a composite's unfolded member list per AAPCS64's "Homogeneous
+/// Floating-point Aggregates (HFAs) and Homogeneous Short-Vector Aggregates
+/// (HVAs)": an HFA is a composite of one to four members that are all
+/// floating-point scalars (half, float or double, mixed freely), and an HVA
+/// is one to four members that are all vectors of the same size. Anything
+/// else is an ordinary composite and travels by the integer rules.
+pub fn simd_composite(fields: &[FieldKind]) -> Option<SimdComposite> {
+    if fields.is_empty() || fields.len() > 4 {
+        return None;
+    }
+    let members = fields.len() as u8;
+    let mut vector_bytes: Option<u32> = None;
+    let mut scalars: u8 = 0;
+    for field in fields {
+        match field {
+            FieldKind::Half | FieldKind::Float | FieldKind::Double => scalars += 1,
+            FieldKind::Vector(bytes) => match vector_bytes {
+                None => vector_bytes = Some(*bytes),
+                Some(same) if same == *bytes => {}
+                _ => return None,
+            },
+            FieldKind::Other => return None,
+        }
+    }
+    if scalars > 0 {
+        // Floating-point scalars and vectors cannot mix: the members must be
+        // homogeneous.
+        if vector_bytes.is_some() {
+            return None;
+        }
+        return Some(SimdComposite::Hfa(members));
+    }
+    vector_bytes.map(|bytes| SimdComposite::Hva(members, bytes))
+}
+
+/// Whether a SIMD composite of `members` registers fits from the next free
+/// V register on: AAPCS64 places it in V`next`.. only when all of its
+/// registers are among V0-V7, and the whole argument otherwise goes on the
+/// stack.
+pub fn simd_composite_fits(next_v: u8, members: u8) -> bool {
+    next_v < FLOAT_ARGUMENT_REGISTERS && members <= FLOAT_ARGUMENT_REGISTERS - next_v
+}
+
 /// Whether `register` keeps its value across a call: X19 to X29 on every
 /// platform (X29 is the frame pointer). X30 keeps the return address.
 pub fn callee_saved(register: u8) -> bool {

@@ -5,12 +5,47 @@
 
 use super::{
     aligned_stack_size, integer_argument_register, integer_result_register,
+    simd_composite, simd_composite_fits, FieldKind, SimdComposite,
     stack_integer_argument_offset, callee_saved, composite_by_reference,
     passed_composite_size, red_zone_bytes, reserves_platform_register, stack_argument_alignment,
     aligns_register_pairs, caller_extends_narrow_arguments, variadic_arguments, Platform, Variadic,
     FIRST_CALLEE_SAVED, FRAME_POINTER_REGISTER, INDIRECT_RESULT_REGISTER, LAST_CALLEE_SAVED,
     LINK_REGISTER, PLATFORM_REGISTER, COMPOSITE_IN_REGISTERS_MAX,
 };
+
+#[test]
+fn classifies_homogeneous_aggregates_per_aapcs64() {
+    // One to four members, all floating-point scalars, or all vectors of
+    // the same size; anything else is an ordinary composite.
+    let float = FieldKind::Float;
+    let double = FieldKind::Double;
+    assert_eq!(simd_composite(&[float, double]), Some(SimdComposite::Hfa(2)));
+    assert_eq!(simd_composite(&[FieldKind::Half]), Some(SimdComposite::Hfa(1)));
+    assert_eq!(simd_composite(&[float, float, float, float]), Some(SimdComposite::Hfa(4)));
+    assert_eq!(simd_composite(&[float, float, float, float, float]), None);
+    assert_eq!(simd_composite(&[FieldKind::Vector(8), FieldKind::Vector(8)]),
+               Some(SimdComposite::Hva(2, 8)));
+    assert_eq!(simd_composite(&[FieldKind::Vector(8), FieldKind::Vector(16)]), None);
+    assert_eq!(simd_composite(&[float, FieldKind::Vector(8)]), None);
+    assert_eq!(simd_composite(&[double, float, double]), Some(SimdComposite::Hfa(3)));
+    assert_eq!(simd_composite(&[]), None);
+    assert_eq!(simd_composite(&[double, FieldKind::Other]), None);
+        let vector16 = FieldKind::Vector(16);
+    assert_eq!(simd_composite(&[vector16, vector16, vector16]),
+               Some(SimdComposite::Hva(3, 16)));
+}
+
+#[test]
+fn places_a_simd_composite_only_when_all_its_registers_are_free() {
+    // V0-V7 hold SIMD composites; the whole argument goes to the stack when
+    // any member would pass V7.
+    assert_eq!(simd_composite_fits(0, 2), true);
+    assert_eq!(simd_composite_fits(6, 2), false);
+    assert_eq!(simd_composite_fits(7, 1), true);
+    assert_eq!(simd_composite_fits(8, 1), false);
+    assert_eq!(simd_composite_fits(5, 3), true);
+    assert_eq!(simd_composite_fits(6, 3), false);
+}
 
 #[test]
 fn assigns_eight_integer_arguments_to_x0_through_x7() {

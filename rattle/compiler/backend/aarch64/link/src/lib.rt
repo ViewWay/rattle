@@ -25,9 +25,6 @@ pub const MACHO_HEADER_BYTES: usize = 32;
 /// `LC_SEGMENT_64` with no sections: its own size.
 pub const MACHO_SEGMENT_BYTES: usize = 72;
 
-/// `LC_UNIXTHREAD` for the AArch64 thread state: the command, then 68 words.
-pub const MACHO_THREAD_BYTES: usize = 288;
-
 /// The virtual address of the image, which is also the file's first byte.
 pub const MACHO_LOAD_ADDRESS: u64 = 0x1_0000_0000;
 
@@ -40,72 +37,149 @@ pub const MH_EXECUTE: u32 = 2;
 /// `MH_NOUNDEFS`: no undefined symbols, which holds with no symbols at all.
 pub const MH_NOUNDEFS: u32 = 1;
 
-/// `ARM64_THREAD_STATE64`, the flavor of the thread state in `LC_UNIXTHREAD`.
-pub const ARM64_THREAD_STATE64: u32 = 6;
+/// `LC_LOAD_DYLINKER`: hands the process to `/usr/lib/dyld`.
+pub const LC_LOAD_DYLINKER: u32 = 0xE;
 
-/// The words of the AArch64 thread state: x0-x28, FP, LR, SP, PC, then CPSR
-/// and flags as two 32-bit halves.
-pub const ARM64_THREAD_STATE_WORDS: u32 = 68;
+/// The size of `LC_LOAD_DYLINKER`: its 12-byte header plus the path padded
+/// to a multiple of 8.
+pub const MACHO_DYLINKER_BYTES: usize = 28;
 
-/// Where the program counter sits in the thread state, in 64-bit words:
-/// after x0-x28, FP, LR and SP.
-const THREAD_STATE_PC_WORD: usize = 32;
+/// `LC_MAIN | LC_REQ_DYLD`: the entry point as a file offset, which dyld
+/// starts instead of the kernel.
+pub const LC_MAIN: u32 = 0x8000_0028;
+
+/// The size of `LC_MAIN`: the command, the entry offset and a stack hint.
+pub const MACHO_MAIN_BYTES: usize = 24;
+
+/// `LC_BUILD_VERSION`: declares the platform and the minimum version.
+pub const LC_BUILD_VERSION: u32 = 0x32;
+
+/// The size of `LC_BUILD_VERSION`: the command, platform, two versions and
+/// a tool count.
+pub const MACHO_BUILD_VERSION_BYTES: usize = 24;
+
+/// `LC_CODE_SIGNATURE`: points at the ad-hoc signature slot in `__LINKEDIT`.
+pub const LC_CODE_SIGNATURE: u32 = 0x1D;
+
+/// The size of `LC_CODE_SIGNATURE`.
+pub const MACHO_SIGNATURE_COMMAND_BYTES: usize = 16;
+
+/// The bytes of an empty SuperBlob, the placeholder `codesign -s -` rewrites.
+pub const MACHO_PLACEHOLDER_BYTES: usize = 12;
+
+/// `MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL | MH_PIE`: the flag set every
+/// dynamic arm64 executable carries.
+pub const MH_DYLD_FLAGS: u32 = 0x20_0085;
 
 /// The page the image is mapped in: 16 KiB, the page size of Apple silicon.
 pub const MACHO_PAGE: u64 = 0x4000;
 
 /// The size of the headers of a `macho_executable`, which is also where the
-/// code starts in the file and the entry point's offset.
+/// code starts in the file and `LC_MAIN`'s entry offset: seven commands after
+/// the 32-byte header.
 pub fn macho_code_offset() -> usize {
-    MACHO_HEADER_BYTES + MACHO_SEGMENT_BYTES + MACHO_THREAD_BYTES
+    MACHO_HEADER_BYTES
+        + MACHO_SEGMENT_BYTES * 3
+        + MACHO_DYLINKER_BYTES
+        + MACHO_MAIN_BYTES
+        + MACHO_BUILD_VERSION_BYTES
+        + MACHO_SIGNATURE_COMMAND_BYTES
 }
 
-/// A Mach-O 64 executable for macOS on AArch64, with no sections, no symbols
-/// and no dynamic linker: a header, one `__TEXT` segment that holds the whole
-/// file, and a `LC_UNIXTHREAD` whose program counter is the first code byte.
-/// The kernel starts such a program itself; the file is padded to one page.
+/// A Mach-O 64 executable for macOS on AArch64: `__PAGEZERO`, a `__TEXT`
+/// segment of exactly one page, a `__LINKEDIT` holding a placeholder code
+/// signature, `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and
+/// `LC_CODE_SIGNATURE`. Modern Apple silicon refuses both unsigned binaries
+/// and `LC_UNIXTHREAD` entry points (the kernel's AppleSystemPolicy kills
+/// them), so dyld must start the program through `LC_MAIN`, and the
+/// signature slot must be filled afterwards with `codesign -s - <file>`,
+/// which rewrites the placeholder SuperBlob into an ad-hoc signature. The
+/// layout matches what `/usr/bin/ld -adhoc_codesign` emits for a program
+/// with no imports, which runs on this machine: the message prints and the
+/// exit status is the program's.
 pub fn macho_executable(code: &[u8]) -> Vec<u8> {
     let code_offset = macho_code_offset();
-    let filesz = (code_offset + code.len()) as u64;
-    let vmsize = (filesz + MACHO_PAGE - 1) / MACHO_PAGE * MACHO_PAGE;
     let mut out = Vec::new();
     push_u32(&mut out, 0xFEED_FACF); // magic
     push_i32(&mut out, CPU_TYPE_ARM64);
     push_i32(&mut out, 0); // cpusubtype
     push_u32(&mut out, MH_EXECUTE);
-    push_u32(&mut out, 2); // ncmds
-    push_u32(&mut out, (MACHO_SEGMENT_BYTES + MACHO_THREAD_BYTES) as u32);
-    push_u32(&mut out, MH_NOUNDEFS);
+    push_u32(&mut out, 7); // ncmds
+    push_u32(&mut out, (macho_code_offset() - MACHO_HEADER_BYTES) as u32);
+    push_u32(&mut out, MH_DYLD_FLAGS);
     push_u32(&mut out, 0); // reserved
+    // __PAGEZERO: 4 GiB of unmapped guard space.
     push_u32(&mut out, 0x19); // LC_SEGMENT_64
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__PAGEZERO");
+    push_u64(&mut out, 0);
+    push_u64(&mut out, MACHO_LOAD_ADDRESS);
+    push_u64(&mut out, 0); // fileoff
+    push_u64(&mut out, 0); // filesize
+    push_u32(&mut out, 0); // maxprot
+    push_u32(&mut out, 0); // initprot
+    push_u32(&mut out, 0); // nsects
+    push_u32(&mut out, 0); // flags
+    // __TEXT: the headers, the code and the padding, exactly one page, so
+    // vmsize and filesize agree as AMFI expects.
+    push_u32(&mut out, 0x19);
     push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
     push_name(&mut out, b"__TEXT");
     push_u64(&mut out, MACHO_LOAD_ADDRESS);
-    push_u64(&mut out, vmsize);
+    push_u64(&mut out, MACHO_PAGE);
     push_u64(&mut out, 0); // fileoff
-    push_u64(&mut out, filesz);
+    push_u64(&mut out, MACHO_PAGE); // filesize
     push_u32(&mut out, 5); // maxprot: read and execute
     push_u32(&mut out, 5); // initprot
     push_u32(&mut out, 0); // nsects
     push_u32(&mut out, 0); // flags
-    push_u32(&mut out, 0x5); // LC_UNIXTHREAD
-    push_u32(&mut out, MACHO_THREAD_BYTES as u32);
-    push_u32(&mut out, ARM64_THREAD_STATE64);
-    push_u32(&mut out, ARM64_THREAD_STATE_WORDS);
-    // The state: x0-x28, FP, LR and SP as zero, then the program counter,
-    // then CPSR and the flags as zero. The kernel gives the thread its stack.
-    for _ in 0..THREAD_STATE_PC_WORD {
-        push_u64(&mut out, 0);
-    }
-    push_u64(&mut out, MACHO_LOAD_ADDRESS + code_offset as u64);
-    push_u32(&mut out, 0); // cpsr
+    // __LINKEDIT: the signature slot, which codesign grows and pads.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__LINKEDIT");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + MACHO_PAGE);
+    push_u64(&mut out, MACHO_PAGE);
+    push_u64(&mut out, MACHO_PAGE); // fileoff
+    push_u64(&mut out, MACHO_PLACEHOLDER_BYTES as u64); // filesize
+    push_u32(&mut out, 1); // maxprot: read
+    push_u32(&mut out, 1); // initprot
+    push_u32(&mut out, 0); // nsects
     push_u32(&mut out, 0); // flags
+    // LC_LOAD_DYLINKER: "/usr/lib/dyld", padded to a multiple of 8.
+    push_u32(&mut out, LC_LOAD_DYLINKER);
+    push_u32(&mut out, MACHO_DYLINKER_BYTES as u32);
+    push_u32(&mut out, 12); // the path starts right after the three fields
+    for byte in b"/usr/lib/dyld\x00\x00\x00" {
+        out.push(*byte);
+    }
+    // LC_MAIN: the entry point is the first code byte's file offset.
+    push_u32(&mut out, LC_MAIN);
+    push_u32(&mut out, MACHO_MAIN_BYTES as u32);
+    push_u64(&mut out, code_offset as u64); // entryoff
+    push_u64(&mut out, 0); // stacksize
+    // LC_BUILD_VERSION: macOS 11.0.
+    push_u32(&mut out, LC_BUILD_VERSION);
+    push_u32(&mut out, MACHO_BUILD_VERSION_BYTES as u32);
+    push_u32(&mut out, 1); // platform: macOS
+    push_u32(&mut out, 11 << 16); // minimum 11.0
+    push_u32(&mut out, 11 << 16); // sdk 11.0
+    push_u32(&mut out, 0); // ntools
+    // LC_CODE_SIGNATURE: the placeholder SuperBlob in __LINKEDIT.
+    push_u32(&mut out, LC_CODE_SIGNATURE);
+    push_u32(&mut out, MACHO_SIGNATURE_COMMAND_BYTES as u32);
+    push_u32(&mut out, MACHO_PAGE as u32); // dataoff
+    push_u32(&mut out, MACHO_PLACEHOLDER_BYTES as u32); // datasize
     for byte in code {
         out.push(*byte);
     }
-    while (out.len() as u64) < vmsize {
+    while (out.len() as u64) < MACHO_PAGE {
         out.push(0);
     }
+    // The empty SuperBlob: magic, length 12, count 0; codesign parses this
+    // spot and rewrites it with the real CodeDirectory.
+    push_u32(&mut out, 0xFADE_0CC0);
+    push_u32(&mut out, 12);
+    push_u32(&mut out, 0);
     out
 }
 

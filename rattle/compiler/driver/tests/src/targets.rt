@@ -53,10 +53,16 @@ fn target_edits_do_not_reuse_an_object_for_an_excluded_backend() {
                     Err(errors) => {
                         assert!(!supports_backend, "{attribute}: {errors:?}");
                         assert_eq!(errors.len(), 1);
-                        assert!(errors.first().is_some_and(|it| matches!(
-                            it.error(),
-                            Error::UnsupportedTarget(BuildTarget::X64Linux)
-                        )));
+                        // The refusal names the first declared target, the one
+                        // the machine-code entries would have been asked for.
+                        let refused = expected
+                            .first()
+                            .map(|it| *it)
+                            .unwrap_or(BuildTarget::X64Linux);
+                        assert!(errors.first().is_some_and(|it| match it.error() {
+                            Error::UnsupportedTarget(chosen) => *chosen == refused,
+                            _ => false,
+                        }));
                     }
                 }
             }
