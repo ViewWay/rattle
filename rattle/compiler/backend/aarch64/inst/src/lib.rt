@@ -9663,6 +9663,20 @@ pub fn fmul_4s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
     by_element_4s(0x4F80_9000, rd, rn, rm, lane)
 }
 
+// The plain 2S tile of the integer-to-float converts, completing the
+// scvtf/ucvtf vector grids.
+
+/// Encodes `SCVTF Vd.2S, Vn.2S`, the 2S tile the fixed-point form was
+/// alone with.
+pub fn scvtf_v_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0E21_D800, 0x0E21_D800, true, rd, rn)
+}
+
+/// Encodes `UCVTF Vd.2S, Vn.2S`.
+pub fn ucvtf_v_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2E21_D800, 0x2E21_D800, true, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
