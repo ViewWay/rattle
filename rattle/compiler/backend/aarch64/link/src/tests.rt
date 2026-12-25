@@ -1,4 +1,4 @@
-use super::{executable_with_data,
+use super::{pe_executable_imports,executable_with_data,
     CPU_TYPE_ARM64, ELF_HEADER_BYTES,
     EM_AARCH64, LOAD_ADDRESS, MACHO_PAGE,
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
@@ -315,4 +315,22 @@ fn lays_data_in_a_second_read_write_segment() {
     assert_eq!(file[180..184], [6, 0, 0, 0]); // PF_R | PF_W
     assert_eq!(&file[data_offset..data_offset + 4], &data[..]);
     assert_eq!(file.len(), data_offset + data.len());
+}
+
+#[test]
+fn carries_two_dlls_in_the_import_directory() {
+    let block = [0u8; 16];
+    let (file, iat_offsets) = pe_executable_imports(
+        &block,
+        &[
+            (b"KERNEL32.dll", &[b"GetStdHandle", b"ExitProcess"]),
+            (b"USER32.dll", &[b"MessageBoxW"]),
+        ],
+    );
+    // Each DLL's table starts right after the block, one slot per name
+    // plus the terminator.
+    assert_eq!(iat_offsets, vec![16, 16 + 3 * 8]);
+    // The directory carries two descriptors, then the terminator.
+    let directory = PE_SECTION_RVA as usize + 16 + 3 * 8 + 2 * 8 + 8;
+    assert_eq!(&file[directory + 16 + 20..directory + 16 + 20 + 4], &[0; 4][..]);
 }
