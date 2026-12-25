@@ -3342,6 +3342,28 @@ def sqrshrun_h(rd, rn, shift):
 def sqrshrun_s(rd, rn, shift):
     return _scn(0x7f008c00, 32, rd, rn, shift)
 
+
+
+def _ssd(base, rd, rn, field):
+    if rd > 31 or rn > 31 or field == 0 or field > 127:
+        return None
+    return le(base | (field << 16) | (rn << 5) | rd)
+
+def shl_d(rd, rn, shift):
+    if shift > 63:
+        return None
+    return _ssd(0x5F005400, rd, rn, 64 + shift)
+
+def ssra_d(rd, rn, shift):
+    if shift == 0:
+        return None
+    return _ssd(0x5F401400, rd, rn, 128 - shift)
+
+def usra_d(rd, rn, shift):
+    if shift == 0:
+        return None
+    return _ssd(0x7F401400, rd, rn, 128 - shift)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -7101,6 +7123,7 @@ MODEL = {f.__name__: f for f in (
     scvtf_v_2s, ucvtf_v_2s,
     fabd_4s, fabs_2s, fneg_2s,
     sqshrn_b, sqshrn_h, sqshrn_s, sqshrun_b, sqshrun_h, sqshrun_s, uqshrn_b, uqshrn_h, uqshrn_s, uqrshrn_b, uqrshrn_h, uqrshrn_s, sqrshrn_b, sqrshrn_h, sqrshrn_s, sqrshrun_b, sqrshrun_h, sqrshrun_s,
+    shl_d, ssra_d, usra_d,
     zip1_8b, zip1_4h, zip1_8h, zip1_2s, zip2_8b, zip2_16b, zip2_4h, zip2_8h,
     zip2_2s, zip2_2d, trn1_8h, trn1_2s, trn1_2d, trn2_4h, trn2_8h, trn2_2s, trn2_2d,
     uqrshrn_8b_h, sqshrn2_4s_d, sqrshrn2_4s_d,
@@ -8152,6 +8175,13 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "shl_d":
+        return f"shl d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "ssra_d":
+        return f"ssra d{a[0]}, d{a[1]}, #{a[2]}"
+    if name == "usra_d":
+        return f"usra d{a[0]}, d{a[1]}, #{a[2]}"
+
     if name == "sqshrn_b":
         return f"sqshrn b{a[0]}, h{a[1]}, #{a[2]}"
     if name == "sqshrn_h":

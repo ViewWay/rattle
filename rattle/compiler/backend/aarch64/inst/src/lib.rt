@@ -9798,6 +9798,42 @@ pub fn sqrshrun_s(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
     scalar_narrow(0x7f008c00, 32, rd, rn, shift)
 }
 
+// The three scalar D-tile shifts the other nine were alone with,
+// completing the scalar shift grids.
+
+fn scalar_shift_d(base: u32, rd: u8, rn: u8, field: u32) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || field == 0 || field > 127 {
+        return None;
+    }
+    Some((base | (field << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+
+
+/// Encodes `SHL Dd, Dn, #shift`.
+pub fn shl_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    if shift > 63 {
+        return None;
+    }
+    scalar_shift_d(0x5F00_5400, rd, rn, 64 + shift as u32)
+}
+
+/// Encodes `SSRA Dd, Dn, #shift`.
+pub fn ssra_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    if shift == 0 {
+        return None;
+    }
+    scalar_shift_d(0x5F40_1400, rd, rn, 128 - shift as u32)
+}
+
+/// Encodes `USRA Dd, Dn, #shift`.
+pub fn usra_d(rd: u8, rn: u8, shift: u8) -> Option<[u8; 4]> {
+    if shift == 0 {
+        return None;
+    }
+    scalar_shift_d(0x7F40_1400, rd, rn, 128 - shift as u32)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
