@@ -189,6 +189,13 @@ pub enum Statement {
     /// Stores the low `width` bits of the value through an address, for
     /// `width` 8, 16, 32 or 64.
     StoreSized(u32, Operand, Operand),
+    /// Writes `words` through the address, as a `Constant::Aggregate`
+    /// lowered to its words: each through `STR X` at its offset, the
+    /// aggregate laid out contiguously.
+    StoreWords(Operand, Vec<u64>),
+    /// Copies `words` 64-bit words from the source address to the
+    /// destination address, one `LDR`/`STR` pair per word.
+    CopyWords(Operand, Operand, u32),
 }
 
 /// One value of a `Switch` and the body that runs when the operand equals it.
@@ -340,6 +347,24 @@ impl Pass {
                         _ => str_x_uimm(x9, 11, 0),
                     };
                     self.word(store);
+                }
+                Statement::StoreWords(place, words) => {
+                    self.operand(*place);
+                    for (index, bits) in words.iter().enumerate() {
+                        self.constant_into(10, *bits);
+                        self.word(str_x_uimm(10, FIRST_TEMPORARY, (index * 8) as u16));
+                    }
+                }
+                Statement::CopyWords(destination, source, words) => {
+                    self.operand(*destination);
+                    self.word(mov_x(11, FIRST_TEMPORARY));
+                    self.operand(*source);
+                    // X11 the destination and X9 the source; the pair walks
+                    // forward one word at a time.
+                    for index in 0..*words {
+                        self.word(ldr_x_uimm(12, 9, (index * 8) as u16));
+                        self.word(str_x_uimm(12, 11, (index * 8) as u16));
+                    }
                 }
                 Statement::Call(local, index, arguments) => {
                     if arguments.len() > 8 {
