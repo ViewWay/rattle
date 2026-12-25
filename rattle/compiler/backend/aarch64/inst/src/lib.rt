@@ -8274,6 +8274,49 @@ pub fn ext_8b(rd: u8, rn: u8, rm: u8, index: u8) -> Option<[u8; 4]> {
     Some(word.to_le_bytes())
 }
 
+// The reciprocal estimates on the remaining tiles, and the double-to
+// single narrowing convert that keeps one exact result.
+
+/// Encodes `FRECPE Vd.2S, Vn.2S`.
+pub fn frecpe_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0EA1_D820, 0x0EA1_D820, false, rd, rn)
+}
+
+/// Encodes `FRECPE Dd, Dn`.
+pub fn frecpe_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5EE1_D820, 0x5EE1_D820, false, rd, rn)
+}
+
+/// Encodes `FRSQRTE Vd.2S, Vn.2S`.
+pub fn frsqrte_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2EA1_D820, 0x2EA1_D820, false, rd, rn)
+}
+
+/// Encodes `FRSQRTE Sd, Sn`.
+pub fn frsqrte_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EA1_D820, 0x7EA1_D820, false, rd, rn)
+}
+
+/// Encodes `FRSQRTE Dd, Dn`.
+pub fn frsqrte_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7EE1_D820, 0x7EE1_D820, false, rd, rn)
+}
+
+/// Encodes `FRECPX Sd, Sn`.
+pub fn frecpx_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x5EA1_F820, 0x5EA1_F820, false, rd, rn)
+}
+
+/// Encodes `FCVTXN Sd, Dn`.
+pub fn fcvtxn_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x7E61_6820, 0x7E61_6820, false, rd, rn)
+}
+
+/// Encodes `FCVTXN2 Vd.4S, Vn.2D`.
+pub fn fcvtxn2_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x6E61_6820, 0x6E61_6820, false, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

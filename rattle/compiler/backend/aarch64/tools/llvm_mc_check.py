@@ -2347,6 +2347,32 @@ def ext_8b(rd, rn, rm, index):
         return None
     return le(0x2E002000 | (index << 11) | (rm << 16) | (rn << 5) | rd)
 
+
+
+def frecpe_2s(rd, rn):
+    return _fconv(0x0EA1D820, 0x0EA1D820, False, rd, rn)
+
+def frecpe_d(rd, rn):
+    return _fconv(0x5EE1D820, 0x5EE1D820, False, rd, rn)
+
+def frsqrte_2s(rd, rn):
+    return _fconv(0x2EA1D820, 0x2EA1D820, False, rd, rn)
+
+def frsqrte_s(rd, rn):
+    return _fconv(0x7EA1D820, 0x7EA1D820, False, rd, rn)
+
+def frsqrte_d(rd, rn):
+    return _fconv(0x7EE1D820, 0x7EE1D820, False, rd, rn)
+
+def frecpx_s(rd, rn):
+    return _fconv(0x5EA1F820, 0x5EA1F820, False, rd, rn)
+
+def fcvtxn_s(rd, rn):
+    return _fconv(0x7E616820, 0x7E616820, False, rd, rn)
+
+def fcvtxn2_4s(rd, rn):
+    return _fconv(0x6E616820, 0x6E616820, False, rd, rn)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6040,6 +6066,7 @@ MODEL = {f.__name__: f for f in (
     fmulx_s_scalar, fmulx_d_scalar, facge_4s, facgt_4s, facge_2d, facgt_2d,
     sqxtn_8b_h, sqxtn2_16b_h, umull_8h_b, sqadd_4s, abs_16b, neg_8h, ext_16b,
     faddp_s, faddp_d, fmaxp_s, fmaxp_d, fminp_s, fminp_d, fmaxnmp_s, fmaxnmp_d, fminnmp_s, fminnmp_d, ext_8b,
+    frecpe_2s, frecpe_d, frsqrte_2s, frsqrte_s, frsqrte_d, frecpx_s, fcvtxn_s, fcvtxn2_4s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
     ld1_4h, st1_4h, ld1_2s, ld1_1d, st1_1d, ld2_4h_post_imm, ld2_2s, st2_2s_post_imm,
@@ -7098,6 +7125,22 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "frecpe_2s":
+        return f"frecpe v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frecpe_d":
+        return f"frecpe d{a[0]}, d{a[1]}"
+    if name == "frsqrte_2s":
+        return f"frsqrte v{a[0]}.2s, v{a[1]}.2s"
+    if name == "frsqrte_s":
+        return f"frsqrte s{a[0]}, s{a[1]}"
+    if name == "frsqrte_d":
+        return f"frsqrte d{a[0]}, d{a[1]}"
+    if name == "frecpx_s":
+        return f"frecpx s{a[0]}, s{a[1]}"
+    if name == "fcvtxn_s":
+        return f"fcvtxn s{a[0]}, d{a[1]}"
+    if name == "fcvtxn2_4s":
+        return f"fcvtxn2 v{a[0]}.4s, v{a[1]}.2d"
     if name == "faddp_s":
         return f"faddp s{a[0]}, v{a[1]}.2s"
     if name == "faddp_d":
