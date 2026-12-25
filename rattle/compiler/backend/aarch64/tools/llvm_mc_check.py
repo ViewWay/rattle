@@ -2632,6 +2632,15 @@ def sdiv_w(rd: u8, rn: u8, rm: u8):
 def udiv_w(rd: u8, rn: u8, rm: u8):
     return _3r(0x1AC00800, rd, rn, rm)
 
+
+
+def smax_8h(rd, rn, rm):
+    return _vec3(0x4E606400, rd, rn, rm)
+
+
+def umin_8h(rd, rn, rm):
+    return _vec3(0x6E606C00, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6332,6 +6341,7 @@ MODEL = {f.__name__: f for f in (
     fcmpe_s, fcmpe_d, fcmpe_s_zero, fcmpe_d_zero, fcsel_s, fccmp_s, fccmpe_s, fccmp_d, fccmpe_d,
     ccmp_w, ccmp_w_imm, ccmn_x, ccmn_x_imm, ccmn_w, ccmn_w_imm, fabd_2s, fabd_2d,
     fmax_s, fmax_d, fmin_s, fmin_d, fmaxnm_s, fmaxnm_d, fminnm_s, fminnm_d, fmax_2s, fmin_2s, fmaxnm_2s, fminnm_2s, sdiv_w, udiv_w,
+    smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
     sha256su1_4s, aese_16b, aesd_16b, aesmc_16b,
@@ -7391,6 +7401,11 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "smax_8h":
+        return f"smax v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+    if name == "umin_8h":
+        return f"umin v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+
     if name == "fmax_s":
         return f"fmax s{a[0]}, s{a[1]}, s{a[2]}"
     if name == "fmax_d":

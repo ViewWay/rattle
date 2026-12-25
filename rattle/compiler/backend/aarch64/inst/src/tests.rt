@@ -1656,6 +1656,8 @@ fn encodes_absdiff_narrow_words() {
 #[test]
 fn encodes_min_max_clamp_widths() {
     assert_eq!(smax_8b(0, 1, 2), Some([0x20, 0x64, 0x22, 0x0E]));
+assert_eq!(smax_8h(0, 1, 2), Some([0x20, 0x64, 0x62, 0x4E]));
+assert_eq!(umin_8h(0, 1, 2), Some([0x20, 0x6C, 0x62, 0x6E]));
     assert_eq!(smax_16b(0, 1, 2), Some([0x20, 0x64, 0x22, 0x4E]));
     assert_eq!(smax_4h(0, 1, 2), Some([0x20, 0x64, 0x62, 0x0E]));
     assert_eq!(smax_2s(0, 1, 2), Some([0x20, 0x64, 0xA2, 0x0E]));
