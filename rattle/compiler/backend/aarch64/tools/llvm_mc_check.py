@@ -2355,6 +2355,90 @@ def frintm_4s(rd, rn):
 def frintn_4s(rd, rn):
     return _fconv(0x4E218800, 0x4E218800, True, rd, rn)
 
+def frintn_s(rd, rn):
+    return _fconv(0x1E244020, 0x1E244020, False, rd, rn)
+
+def frintn_d(rd, rn):
+    return _fconv(0x1E644020, 0x1E644020, False, rd, rn)
+
+def frintp_s(rd, rn):
+    return _fconv(0x1E24C020, 0x1E24C020, False, rd, rn)
+
+def frintp_d(rd, rn):
+    return _fconv(0x1E64C020, 0x1E64C020, False, rd, rn)
+
+def frintm_s(rd, rn):
+    return _fconv(0x1E254020, 0x1E254020, False, rd, rn)
+
+def frintm_d(rd, rn):
+    return _fconv(0x1E654020, 0x1E654020, False, rd, rn)
+
+def frintz_s(rd, rn):
+    return _fconv(0x1E25C020, 0x1E25C020, False, rd, rn)
+
+def frintz_d(rd, rn):
+    return _fconv(0x1E65C020, 0x1E65C020, False, rd, rn)
+
+def frinta_s(rd, rn):
+    return _fconv(0x1E264020, 0x1E264020, False, rd, rn)
+
+def frinta_d(rd, rn):
+    return _fconv(0x1E664020, 0x1E664020, False, rd, rn)
+
+def frintx_s(rd, rn):
+    return _fconv(0x1E274020, 0x1E274020, False, rd, rn)
+
+def frintx_d(rd, rn):
+    return _fconv(0x1E674020, 0x1E674020, False, rd, rn)
+
+def frinti_s(rd, rn):
+    return _fconv(0x1E27C020, 0x1E27C020, False, rd, rn)
+
+def frinti_d(rd, rn):
+    return _fconv(0x1E67C020, 0x1E67C020, False, rd, rn)
+
+def frintn_s(rd, rn):
+    return _fconv(0x1E244020, 0x1E244020, False, rd, rn)
+
+def frintn_d(rd, rn):
+    return _fconv(0x1E644020, 0x1E644020, False, rd, rn)
+
+def frintp_s(rd, rn):
+    return _fconv(0x1E24C020, 0x1E24C020, False, rd, rn)
+
+def frintp_d(rd, rn):
+    return _fconv(0x1E64C020, 0x1E64C020, False, rd, rn)
+
+def frintm_s(rd, rn):
+    return _fconv(0x1E254020, 0x1E254020, False, rd, rn)
+
+def frintm_d(rd, rn):
+    return _fconv(0x1E654020, 0x1E654020, False, rd, rn)
+
+def frintz_s(rd, rn):
+    return _fconv(0x1E25C020, 0x1E25C020, False, rd, rn)
+
+def frintz_d(rd, rn):
+    return _fconv(0x1E65C020, 0x1E65C020, False, rd, rn)
+
+def frinta_s(rd, rn):
+    return _fconv(0x1E264020, 0x1E264020, False, rd, rn)
+
+def frinta_d(rd, rn):
+    return _fconv(0x1E664020, 0x1E664020, False, rd, rn)
+
+def frintx_s(rd, rn):
+    return _fconv(0x1E274020, 0x1E274020, False, rd, rn)
+
+def frintx_d(rd, rn):
+    return _fconv(0x1E674020, 0x1E674020, False, rd, rn)
+
+def frinti_s(rd, rn):
+    return _fconv(0x1E27C020, 0x1E27C020, False, rd, rn)
+
+def frinti_d(rd, rn):
+    return _fconv(0x1E67C020, 0x1E67C020, False, rd, rn)
+
 def frintn_2s(rd, rn):
     return _fconv(0x0E218800, 0x0E218800, False, rd, rn)
 
@@ -5785,6 +5869,8 @@ MODEL = {f.__name__: f for f in (
     sqdmulh_4h, sqrdmulh_4h, umov_x_d, ins_d_x, sshr_16b, ushr_16b, ushr_8h,
     sshr_4s, shl_4s, smull_4s_h, smull2_4s_h, umull_4s_h, addv_h_4h, addv_s_4s,
     frinta_2d, frinti_4s, frintp_2d, frintx_4s, frintz_2d, frecpe_2d, frsqrte_2d,
+    frintn_s, frintn_d, frintp_s, frintp_d, frintm_s, frintm_d, frintz_s, frintz_d, frinta_s, frinta_d, frintx_s, frintx_d, frinti_s, frinti_d,
+    frintn_s, frintn_d, frintp_s, frintp_d, frintm_s, frintm_d, frintz_s, frintz_d, frinta_s, frinta_d, frintx_s, frintx_d, frinti_s, frinti_d,
     fcvtps_2d_v, fcvtpu_2d_v, fcvtas_4s_v, fcvtau_4s_v, fcvtms_4s_v, fcvtmu_4s_v,
     fcvtns_2d_v, fcvtnu_2d_v,
     fcmgt_4s_zero, fcmge_4s_zero, fcmeq_4s_zero, fcmle_2d_zero,
@@ -6898,6 +6984,34 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "frintn_s":
+        return f"frintn s{a[0]}, s{a[1]}"
+    if name == "frintn_d":
+        return f"frintn d{a[0]}, d{a[1]}"
+    if name == "frintp_s":
+        return f"frintp s{a[0]}, s{a[1]}"
+    if name == "frintp_d":
+        return f"frintp d{a[0]}, d{a[1]}"
+    if name == "frintm_s":
+        return f"frintm s{a[0]}, s{a[1]}"
+    if name == "frintm_d":
+        return f"frintm d{a[0]}, d{a[1]}"
+    if name == "frintz_s":
+        return f"frintz s{a[0]}, s{a[1]}"
+    if name == "frintz_d":
+        return f"frintz d{a[0]}, d{a[1]}"
+    if name == "frinta_s":
+        return f"frinta s{a[0]}, s{a[1]}"
+    if name == "frinta_d":
+        return f"frinta d{a[0]}, d{a[1]}"
+    if name == "frintx_s":
+        return f"frintx s{a[0]}, s{a[1]}"
+    if name == "frintx_d":
+        return f"frintx d{a[0]}, d{a[1]}"
+    if name == "frinti_s":
+        return f"frinti s{a[0]}, s{a[1]}"
+    if name == "frinti_d":
+        return f"frinti d{a[0]}, d{a[1]}"
     if name == "fcvtnu_s":
         return f"fcvtnu s{a[0]}, s{a[1]}"
     if name == "fcvtps_w_s":

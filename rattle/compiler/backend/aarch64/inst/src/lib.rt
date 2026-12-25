@@ -8012,6 +8012,79 @@ pub fn frinti_2s(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x2EA1_9800, 0x2EA1_9800, false, rd, rn)
 }
 
+// The scalar round-to-integer cells with each rounding mode: the
+// exact-mode epilogue for scalar tails.
+
+/// Encodes `FRINTN Sd, Sn`.
+pub fn frintn_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E24_4020, 0x1E24_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTN Dd, Dn`.
+pub fn frintn_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E64_4020, 0x1E64_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTP Sd, Sn`.
+pub fn frintp_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E24_C020, 0x1E24_C020, false, rd, rn)
+}
+
+/// Encodes `FRINTP Dd, Dn`.
+pub fn frintp_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E64_C020, 0x1E64_C020, false, rd, rn)
+}
+
+/// Encodes `FRINTM Sd, Sn`.
+pub fn frintm_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E25_4020, 0x1E25_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTM Dd, Dn`.
+pub fn frintm_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E65_4020, 0x1E65_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTZ Sd, Sn`.
+pub fn frintz_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E25_C020, 0x1E25_C020, false, rd, rn)
+}
+
+/// Encodes `FRINTZ Dd, Dn`.
+pub fn frintz_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E65_C020, 0x1E65_C020, false, rd, rn)
+}
+
+/// Encodes `FRINTA Sd, Sn`.
+pub fn frinta_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E26_4020, 0x1E26_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTA Dd, Dn`.
+pub fn frinta_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E66_4020, 0x1E66_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTX Sd, Sn`.
+pub fn frintx_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E27_4020, 0x1E27_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTX Dd, Dn`.
+pub fn frintx_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E67_4020, 0x1E67_4020, false, rd, rn)
+}
+
+/// Encodes `FRINTI Sd, Sn`.
+pub fn frinti_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E27_C020, 0x1E27_C020, false, rd, rn)
+}
+
+/// Encodes `FRINTI Dd, Dn`.
+pub fn frinti_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E67_C020, 0x1E67_C020, false, rd, rn)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
