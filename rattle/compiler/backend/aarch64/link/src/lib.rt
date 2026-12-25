@@ -449,6 +449,112 @@ fn push_u64(out: &mut Vec<u8>, value: u64) {
     }
 }
 
+/// A macOS executable that also carries `data` in a `__DATA` segment:
+/// one more load command than `macho_executable`, the segment sitting
+/// on its own page between `__TEXT` and `__LINKEDIT`, and every later
+/// file offset shifted by that page.
+pub fn macho_executable_with_data(code: &[u8], data: &[u8]) -> Vec<u8> {
+    let page = MACHO_PAGE;
+    let code_offset = MACHO_HEADER_BYTES + 4 * MACHO_SEGMENT_BYTES
+        + 32 + MACHO_MAIN_BYTES + MACHO_BUILD_VERSION_BYTES;
+    let mut out = Vec::new();
+    push_u32(&mut out, 0xFEED_FACF);
+    push_i32(&mut out, CPU_TYPE_ARM64);
+    push_i32(&mut out, 0);
+    push_u32(&mut out, MH_EXECUTE);
+    push_u32(&mut out, 7); // ncmds: four segments and three commands
+    push_u32(&mut out, (code_offset - MACHO_HEADER_BYTES) as u32);
+    push_u32(&mut out, MH_DYLD_FLAGS);
+    push_u32(&mut out, 0);
+    // __PAGEZERO.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__PAGEZERO");
+    push_u64(&mut out, 0);
+    push_u64(&mut out, MACHO_LOAD_ADDRESS);
+    push_u64(&mut out, 0);
+    push_u64(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // __TEXT: the headers and the code, one page.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__TEXT");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS);
+    push_u64(&mut out, page);
+    push_u64(&mut out, 0);
+    push_u64(&mut out, page);
+    push_u32(&mut out, 5);
+    push_u32(&mut out, 5);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // __DATA: the caller's data, its own page, read and write.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__DATA");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + page);
+    push_u64(&mut out, page);
+    push_u64(&mut out, page);
+    push_u64(&mut out, page);
+    push_u32(&mut out, 3); // read and write
+    push_u32(&mut out, 3);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // __LINKEDIT: shifted one page.
+    push_u32(&mut out, 0x19);
+    push_u32(&mut out, MACHO_SEGMENT_BYTES as u32);
+    push_name(&mut out, b"__LINKEDIT");
+    push_u64(&mut out, MACHO_LOAD_ADDRESS + 2 * page);
+    push_u64(&mut out, page);
+    push_u64(&mut out, 2 * page);
+    push_u64(&mut out, MACHO_PLACEHOLDER_BYTES as u64);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    // LC_LOAD_DYLINKER: the path padded to a multiple of 8, which the
+    // strict readers require.
+    push_u32(&mut out, LC_LOAD_DYLINKER);
+    push_u32(&mut out, 32);
+    push_u32(&mut out, 12);
+    for byte in b"/usr/lib/dyld\x00\x00\x00\x00\x00\x00\x00" {
+        out.push(*byte);
+    }
+    // LC_MAIN.
+    push_u32(&mut out, LC_MAIN);
+    push_u32(&mut out, MACHO_MAIN_BYTES as u32);
+    push_u64(&mut out, code_offset as u64);
+    push_u64(&mut out, 0);
+    // LC_BUILD_VERSION.
+    push_u32(&mut out, LC_BUILD_VERSION);
+    push_u32(&mut out, MACHO_BUILD_VERSION_BYTES as u32);
+    push_u32(&mut out, 1);
+    push_u32(&mut out, 11 << 16);
+    push_u32(&mut out, 11 << 16);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u32(&mut out, 0);
+    while out.len() < page as usize {
+        out.push(0);
+    }
+    for byte in code {
+        out.push(*byte);
+    }
+    while out.len() < page as usize + code.len() {
+        out.push(0);
+    }
+    out.extend_from_slice(&data[..data.len().min(page as usize)]);
+    while out.len() < 2 * page as usize {
+        out.push(0);
+    }
+    for _ in 0..MACHO_PLACEHOLDER_BYTES {
+        out.push(0);
+    }
+    out
+}
+
 // A PE32+ executable for Windows on AArch64.
 
 /// The image base of a `pe_executable`, which the loader honours because the
