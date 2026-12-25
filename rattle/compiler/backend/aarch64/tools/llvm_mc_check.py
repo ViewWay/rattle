@@ -2655,6 +2655,20 @@ def ursqrte_4s(rd, rn):
 def ursqrte_2s(rd, rn):
     return _fconv(0x2EA1C800, 0x2EA1C800, True, rd, rn)
 
+
+
+def smnegl_x(rd, rn, rm):
+    return _lmul(0x9B20FC00, rd, rn, rm, 31)
+
+def umnegl_x(rd, rn, rm):
+    return _lmul(0x9BA0FC00, rd, rn, rm, 31)
+
+def mneg_w(rd, rn, rm):
+    return _3r(0x1B00FC00, rd, rn, rm)
+
+def mul_w(rd, rn, rm):
+    return _3r(0x1B007C00, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6356,6 +6370,7 @@ MODEL = {f.__name__: f for f in (
     ccmp_w, ccmp_w_imm, ccmn_x, ccmn_x_imm, ccmn_w, ccmn_w_imm, fabd_2s, fabd_2d,
     fmax_s, fmax_d, fmin_s, fmin_d, fmaxnm_s, fmaxnm_d, fminnm_s, fminnm_d, fmax_2s, fmin_2s, fmaxnm_2s, fminnm_2s, sdiv_w, udiv_w,
     urecpe_4s, urecpe_2s, ursqrte_4s, ursqrte_2s,
+    smnegl_x, umnegl_x, mneg_w, mul_w,
     smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
     sha1h, sha1su0_4s, sha256h_4s, sha256h2_4s, sha256su0_4s,
@@ -7416,6 +7431,14 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "smnegl_x":
+        return f"smnegl x{a[0]}, w{a[1]}, w{a[2]}"
+    if name == "umnegl_x":
+        return f"umnegl x{a[0]}, w{a[1]}, w{a[2]}"
+    if name == "mneg_w":
+        return f"mneg w{a[0]}, w{a[1]}, w{a[2]}"
+    if name == "mul_w":
+        return f"mul w{a[0]}, w{a[1]}, w{a[2]}"
     if name == "urecpe_4s":
         return f"urecpe v{a[0]}.4s, v{a[1]}.4s"
     if name == "urecpe_2s":
