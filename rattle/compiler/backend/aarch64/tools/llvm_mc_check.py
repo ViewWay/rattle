@@ -4285,8 +4285,57 @@ def mla_4s_elt(rd, rn, rm, lane):
     return _byelt(0x6FA00000, rd, rn, rm, lane)
 
 
+def _byelt2s(base, rd, rn, rm, lane):
+    if rd > 31 or rn > 31 or rm > 31 or lane > 1:
+        return None
+    return le(base | ((lane & 1) << 21) | ((lane >> 1) << 11) | ((rm & 0xF) << 16)
+              | ((rm >> 4) << 20) | (rn << 5) | rd)
+
+
 def fmla_4s_elt(rd, rn, rm, lane):
     return _byelt(0x4F801000, rd, rn, rm, lane)
+
+def fmls_4s_elt(rd, rn, rm, lane):
+    return _byelt(0x4F805000, rd, rn, rm, lane)
+
+def fmla_2s_elt(rd, rn, rm, lane):
+    return _byelt2s(0x0F801000, rd, rn, rm, lane)
+
+def fmls_2s_elt(rd, rn, rm, lane):
+    return _byelt2s(0x0F805000, rd, rn, rm, lane)
+
+def fmul_2s_elt(rd, rn, rm, lane):
+    return _byelt2s(0x0F809000, rd, rn, rm, lane)
+
+def fmulx_2s_elt(rd, rn, rm, lane):
+    return _byelt2s(0x2F809000, rd, rn, rm, lane)
+
+def fmul_2d_elt(rd, rn, rm, lane):
+    return _fpdl(0x4FC09000, rd, rn, rm, lane)
+
+def fmla_s_lane(rd, rn, rm, lane):
+    return _byelt(0x5F801000, rd, rn, rm, lane)
+
+def fmls_s_lane(rd, rn, rm, lane):
+    return _byelt(0x5F805000, rd, rn, rm, lane)
+
+def fmul_s_lane(rd, rn, rm, lane):
+    return _byelt(0x5F809000, rd, rn, rm, lane)
+
+def fmulx_s_lane(rd, rn, rm, lane):
+    return _byelt(0x7F809000, rd, rn, rm, lane)
+
+def fmla_d_lane(rd, rn, rm, lane):
+    return _fpdl(0x5FC01000, rd, rn, rm, lane)
+
+def fmls_d_lane(rd, rn, rm, lane):
+    return _fpdl(0x5FC05000, rd, rn, rm, lane)
+
+def fmul_d_lane(rd, rn, rm, lane):
+    return _fpdl(0x5FC09000, rd, rn, rm, lane)
+
+def fmulx_d_lane(rd, rn, rm, lane):
+    return _fpdl(0x7FC09000, rd, rn, rm, lane)
 
 
 def fmls_2d_elt(rd, rn, rm, lane):
@@ -5982,6 +6031,7 @@ MODEL = {f.__name__: f for f in (
     sabd_2s, sabd_4h, uabd_4h, sabdl_2d_s, sabdl2_2d_s, uabdl2_2d_s,
     smlal_2d_s, smlsl_2d_s, smlal2_2d_s,
     mul_4s_elt, mla_4s_elt, fmla_4s_elt, fmls_2d_elt, fmulx_4s_elt,
+    fmls_4s_elt, fmla_2s_elt, fmls_2s_elt, fmul_2s_elt, fmulx_2s_elt, fmul_2d_elt, fmla_s_lane, fmls_s_lane, fmul_s_lane, fmulx_s_lane, fmla_d_lane, fmls_d_lane, fmul_d_lane, fmulx_d_lane,
     sqdmulh_4s_elt, sqrdmulh_4s_elt,
     umlal2_2d_s, umlsl_4s_h, umlsl2_2d_s, umull_2d_s, umull2_2d_s, smull_2d_s,
     sqdmlal_2d_s, sqdmulh_2s, sqrdmulh_4s, sqrdmulh_8h, sqsub_2s, sqadd_2s,
@@ -6984,6 +7034,34 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fmls_4s_elt":
+        return f"fmls v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.s[{a[3]}]"
+    if name == "fmla_2s_elt":
+        return f"fmla v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.s[{a[3]}]"
+    if name == "fmls_2s_elt":
+        return f"fmls v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.s[{a[3]}]"
+    if name == "fmul_2s_elt":
+        return f"fmul v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.s[{a[3]}]"
+    if name == "fmulx_2s_elt":
+        return f"fmulx v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.s[{a[3]}]"
+    if name == "fmul_2d_elt":
+        return f"fmul v{a[0]}.2d, v{a[1]}.2d, v{a[2]}.d[{a[3]}]"
+    if name == "fmla_s_lane":
+        return f"fmla s{a[0]}, s{a[1]}, v{a[2]}.s[{a[3]}]"
+    if name == "fmls_s_lane":
+        return f"fmls s{a[0]}, s{a[1]}, v{a[2]}.s[{a[3]}]"
+    if name == "fmul_s_lane":
+        return f"fmul s{a[0]}, s{a[1]}, v{a[2]}.s[{a[3]}]"
+    if name == "fmulx_s_lane":
+        return f"fmulx s{a[0]}, s{a[1]}, v{a[2]}.s[{a[3]}]"
+    if name == "fmla_d_lane":
+        return f"fmla d{a[0]}, d{a[1]}, v{a[2]}.d[{a[3]}]"
+    if name == "fmls_d_lane":
+        return f"fmls d{a[0]}, d{a[1]}, v{a[2]}.d[{a[3]}]"
+    if name == "fmul_d_lane":
+        return f"fmul d{a[0]}, d{a[1]}, v{a[2]}.d[{a[3]}]"
+    if name == "fmulx_d_lane":
+        return f"fmulx d{a[0]}, d{a[1]}, v{a[2]}.d[{a[3]}]"
     if name == "frintn_s":
         return f"frintn s{a[0]}, s{a[1]}"
     if name == "frintn_d":
@@ -9231,6 +9309,7 @@ def check_constants(lib: Path) -> int:
         "vector_narrow_shift_r": ["sqrshrun_8b_h"],
         "mod_imm": ["movi_4h", "movi_2s", "movi_4s_lsl", "mvni_4s_lsl", "movi_16b"],
         "by_element_4s": ["mul_4s_elt", "mla_4s_elt"],
+        "by_element_2s": ["fmla_2s_elt", "fmls_2s_elt"],
         "widening_by_element": ["smlal_4s_h_elt", "sqdmull_4s_h_elt", "sqdmlal_4s_h_elt", "sqdmlsl_4s_h_elt",
         "smlsl_4s_h_elt", "umlal_4s_h_elt", "umlsl_4s_h_elt", "umull_4s_h_elt",
         "umlal2_2d_s_elt", "umlsl2_2d_s_elt", "umull2_2d_s_elt"],

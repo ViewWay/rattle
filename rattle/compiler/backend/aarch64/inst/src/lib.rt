@@ -8085,6 +8085,89 @@ pub fn frinti_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x1E67_C020, 0x1E67_C020, false, rd, rn)
 }
 
+fn by_element_2s(base: u32, rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || lane > 1 {
+        return None;
+    }
+    let word = base | (((lane & 1) as u32) << 21) | ((lane as u32 >> 1) << 11)
+        | (((rm & 0xF) as u32) << 16) | (((rm >> 4) as u32) << 20)
+        | ((rn as u32) << 5) | rd as u32;
+    Some(word.to_le_bytes())
+}
+
+// The fused-multiply by-element cells on the missing tiles: the narrow
+// vector lanes and the scalar accumulator forms.
+
+/// Encodes `FMLS Vd.4S, Vn.4S, Vm.Sx[lane]`.
+pub fn fmls_4s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x4F80_5000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMLA Vd.2S, Vn.2S, Vm.Sx[lane]`.
+pub fn fmla_2s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_2s(0x0F80_1000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMLS Vd.2S, Vn.2S, Vm.Sx[lane]`.
+pub fn fmls_2s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_2s(0x0F80_5000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMUL Vd.2S, Vn.2S, Vm.Sx[lane]`.
+pub fn fmul_2s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_2s(0x0F80_9000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMULX Vd.2S, Vn.2S, Vm.Sx[lane]`.
+pub fn fmulx_2s_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_2s(0x2F80_9000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMUL Vd.2D, Vn.2D, Vm.Dx[lane]`.
+pub fn fmul_2d_elt(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    fp_d_lane(0x4FC0_9000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMLA Sd, Sn, Vm.Sx[lane]`.
+pub fn fmla_s_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x5F80_1000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMLS Sd, Sn, Vm.Sx[lane]`.
+pub fn fmls_s_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x5F80_5000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMUL Sd, Sn, Vm.Sx[lane]`.
+pub fn fmul_s_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x5F80_9000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMULX Sd, Sn, Vm.Sx[lane]`.
+pub fn fmulx_s_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    by_element_4s(0x7F80_9000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMLA Dd, Dn, Vm.Dx[lane]`.
+pub fn fmla_d_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    fp_d_lane(0x5FC0_1000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMLS Dd, Dn, Vm.Dx[lane]`.
+pub fn fmls_d_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    fp_d_lane(0x5FC0_5000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMUL Dd, Dn, Vm.Dx[lane]`.
+pub fn fmul_d_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    fp_d_lane(0x5FC0_9000, rd, rn, rm, lane)
+}
+
+/// Encodes `FMULX Dd, Dn, Vm.Dx[lane]`.
+pub fn fmulx_d_lane(rd: u8, rn: u8, rm: u8, lane: u8) -> Option<[u8; 4]> {
+    fp_d_lane(0x7FC0_9000, rd, rn, rm, lane)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

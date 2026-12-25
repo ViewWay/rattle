@@ -262,6 +262,22 @@ fn encodes_halving_narrow_and_pmull() {
 
 #[test]
 fn encodes_fp_by_element_multiplies() {
+assert_eq!(fmls_4s_elt(0, 1, 2, 1), Some([0x20, 0x50, 0xA2, 0x4F]));
+assert_eq!(fmla_2s_elt(0, 1, 2, 1), Some([0x20, 0x10, 0xA2, 0x0F]));
+assert_eq!(fmls_2s_elt(0, 1, 2, 1), Some([0x20, 0x50, 0xA2, 0x0F]));
+assert_eq!(fmul_2s_elt(0, 1, 2, 1), Some([0x20, 0x90, 0xA2, 0x0F]));
+assert_eq!(fmulx_2s_elt(0, 1, 2, 1), Some([0x20, 0x90, 0xA2, 0x2F]));
+assert_eq!(fmul_2d_elt(0, 1, 2, 1), Some([0x20, 0x98, 0xC2, 0x4F]));
+assert_eq!(fmla_s_lane(0, 1, 2, 1), Some([0x20, 0x10, 0xA2, 0x5F]));
+assert_eq!(fmls_s_lane(0, 1, 2, 1), Some([0x20, 0x50, 0xA2, 0x5F]));
+assert_eq!(fmul_s_lane(0, 1, 2, 1), Some([0x20, 0x90, 0xA2, 0x5F]));
+assert_eq!(fmulx_s_lane(0, 1, 2, 1), Some([0x20, 0x90, 0xA2, 0x7F]));
+assert_eq!(fmla_d_lane(0, 1, 2, 1), Some([0x20, 0x18, 0xC2, 0x5F]));
+assert_eq!(fmls_d_lane(0, 1, 2, 1), Some([0x20, 0x58, 0xC2, 0x5F]));
+assert_eq!(fmul_d_lane(0, 1, 2, 1), Some([0x20, 0x98, 0xC2, 0x5F]));
+assert_eq!(fmulx_d_lane(0, 1, 2, 1), Some([0x20, 0x98, 0xC2, 0x7F]));
+assert_eq!(fmla_2s_elt(0, 1, 2, 2), None, "a 2S tile has no lane 2");
+assert_eq!(fmla_d_lane(0, 1, 2, 2), None, "a D tile has no lane 2");
     assert_eq!(fmla_4s_elt(0, 1, 2, 1), Some([0x20, 0x10, 0xA2, 0x4F]));
     assert_eq!(fmls_2d_elt(0, 1, 2, 0), Some([0x20, 0x50, 0xC2, 0x4F]));
     assert_eq!(fmls_2d_elt(0, 1, 2, 1), Some([0x20, 0x58, 0xC2, 0x4F]));
