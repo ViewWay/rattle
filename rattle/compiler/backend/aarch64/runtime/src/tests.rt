@@ -2,7 +2,8 @@ use super::{
     DARWIN_NUMBER_REGISTER, DARWIN_SYS_EXIT, DARWIN_SYS_WRITE, MESSAGE,
     WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS, WINDOWS_STD_OUTPUT_HANDLE,
     brk_leaf, darwin_exit_leaf, darwin_write_leaf, exit_leaf,
-    futex_leaf, futex_wait_leaf, futex_wake_leaf, getrandom_leaf,
+    clock_monotonic_leaf, execve_leaf, futex_leaf, futex_wait_leaf,
+    futex_wake_leaf, getpid_leaf, getrandom_leaf, gettid_leaf, munmap_leaf,
     hello_macos, sched_yield_leaf,
     mmap_anonymous_leaf, raw_clone_leaf,
     thread_stack_layout, thread_trampoline, tls_get_leaf, tls_set_leaf,
@@ -284,6 +285,39 @@ fn assembles_the_random_and_yield_leaves() {
     // sched_yield: the number and the trap.
     assert_eq!(sched_yield_leaf(), Ok(bytes(&[
             [0x88, 0x0F, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+}
+
+#[test]
+fn assembles_the_clock_process_and_map_leaves() {
+    // clock_gettime with CLOCK_MONOTONIC folded; the timespec rides X1.
+    assert_eq!(clock_monotonic_leaf(), Ok(bytes(&[
+            [0x20, 0x00, 0x80, 0xD2],
+            [0x28, 0x0E, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    // getpid, gettid, munmap and execve: the number and the trap, with
+    // the arguments riding the convention's registers untouched.
+    assert_eq!(getpid_leaf(), Ok(bytes(&[
+            [0x88, 0x15, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(gettid_leaf(), Ok(bytes(&[
+            [0x48, 0x16, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(munmap_leaf(), Ok(bytes(&[
+            [0xE8, 0x1A, 0x80, 0xD2],
+            [0x01, 0x00, 0x00, 0xD4],
+            [0xC0, 0x03, 0x5F, 0xD6],
+        ])));
+    assert_eq!(execve_leaf(), Ok(bytes(&[
+            [0xA8, 0x1B, 0x80, 0xD2],
             [0x01, 0x00, 0x00, 0xD4],
             [0xC0, 0x03, 0x5F, 0xD6],
         ])));
