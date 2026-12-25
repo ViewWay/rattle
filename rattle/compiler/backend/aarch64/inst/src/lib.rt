@@ -9109,6 +9109,39 @@ pub fn fcmeq_2d_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x4EE0_D800, 0x4EE0_D800, true, rd, rn)
 }
 
+// The across-lane minimum and maximum on the halfword tile, completing
+// the min/maxv grids.
+
+/// Encodes `SMAXV Hd, Vn.4H`.
+pub fn smaxv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0E70_A800, 0x0E70_A800, true, rd, rn)
+}
+}
+}
+
+/// Encodes `UMAXV Hd, Vn.4H`.
+pub fn umaxv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2E70_A800, 0x2E70_A800, true, rd, rn)
+}
+}
+}
+
+/// Encodes `SMINV Hd, Vn.4H`.
+pub fn sminv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x0E71_A800, 0x0E71_A800, true, rd, rn)
+}
+}
+}
+}
+
+/// Encodes `UMINV Hd, Vn.4H`.
+pub fn uminv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x2E71_A800, 0x2E71_A800, true, rd, rn)
+}
+}
+}
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE

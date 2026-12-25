@@ -2060,6 +2060,10 @@ fn encodes_register_saturating_shifts() {
 
 #[test]
 fn encodes_word_reductions_and_double_rounding() {
+assert_eq!(smaxv_h_4h(0, 1), Some([0x20, 0xA8, 0x70, 0x0E]));
+assert_eq!(umaxv_h_4h(0, 1), Some([0x20, 0xA8, 0x70, 0x2E]));
+assert_eq!(sminv_h_4h(0, 1), Some([0x20, 0xA8, 0x71, 0x0E]));
+assert_eq!(uminv_h_4h(0, 1), Some([0x20, 0xA8, 0x71, 0x2E]));
     assert_eq!(smaxv_s_4s(0, 1), Some([0x20, 0xA8, 0xB0, 0x4E]));
     assert_eq!(sminv_s_4s(0, 1), Some([0x20, 0xA8, 0xB1, 0x4E]));
     assert_eq!(uminv_s_4s(0, 1), Some([0x20, 0xA8, 0xB1, 0x6E]));
