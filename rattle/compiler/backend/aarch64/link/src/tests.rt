@@ -1,4 +1,4 @@
-use super::{
+use super::{executable_with_data,
     CPU_TYPE_ARM64, ELF_HEADER_BYTES,
     EM_AARCH64, LOAD_ADDRESS, MACHO_PAGE,
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
@@ -298,4 +298,21 @@ fn wraps_a_compiled_program_in_executables_that_exit_with_its_result() {
     assert_eq!(image.len(), 16384);
     assert_eq!(&image[392..404], &macos[..]);
     assert_eq!(&image[404..404 + program.len()], &program[..]);
+}
+
+#[test]
+fn lays_data_in_a_second_read_write_segment() {
+    let code = [0x00, 0x00, 0x00, 0xD4]; // BRK #0
+    let data = [0x11, 0x22, 0x33, 0x44];
+    let file = executable_with_data(&code, &data);
+    // Two program headers, and the data starts at the page after the code.
+    let headers = 64 + 2 * 56;
+    let code_filesz = headers + code.len();
+    let page = 0x10000;
+    let data_offset = (code_filesz + page - 1) / page * page;
+    assert_eq!(file[52..54], [2, 0]); // e_phnum
+    assert_eq!(file[176..180], [1, 0, 0, 0]); // p_type of the second header
+    assert_eq!(file[180..184], [6, 0, 0, 0]); // PF_R | PF_W
+    assert_eq!(&file[data_offset..data_offset + 4], &data[..]);
+    assert_eq!(file.len(), data_offset + data.len());
 }

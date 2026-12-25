@@ -264,6 +264,74 @@ pub fn executable(code: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `PF_R | PF_W`: read and write, no execute.
+pub const PF_READ_WRITE: u32 = 6;
+
+/// A static ELF64 whose entry is the first byte of `code` and whose
+/// `data` rides in a second, read-and-write segment: the data begins at
+/// the next page boundary after the code, and the segment covers it.
+pub fn executable_with_data(code: &[u8], data: &[u8]) -> Vec<u8> {
+    let headers = (ELF_HEADER_BYTES + 2 * PROGRAM_HEADER_BYTES) as u64;
+    let code_filesz = headers + code.len() as u64;
+    let page = 0x10000u64;
+    let data_offset = (code_filesz + page - 1) / page * page;
+    let data_vaddr = LOAD_ADDRESS + data_offset;
+    let mut out = Vec::new();
+    out.push(0x7F);
+    out.push(b'E');
+    out.push(b'L');
+    out.push(b'F');
+    out.push(2);
+    out.push(1);
+    out.push(1);
+    out.push(0);
+    out.push(0);
+    for _ in 0..7 {
+        out.push(0);
+    }
+    push_u16(&mut out, 2);
+    push_u16(&mut out, EM_AARCH64);
+    push_u32(&mut out, 1);
+    push_u64(&mut out, entry_address(0));
+    push_u64(&mut out, ELF_HEADER_BYTES as u64);
+    push_u64(&mut out, 0);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, ELF_HEADER_BYTES as u16);
+    push_u16(&mut out, PROGRAM_HEADER_BYTES as u16);
+    push_u16(&mut out, 2); // e_phnum: code and data
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 0);
+    // The code segment: the headers and the code, read and execute.
+    push_u32(&mut out, PT_LOAD);
+    push_u32(&mut out, PF_READ_EXECUTE);
+    push_u64(&mut out, 0);
+    push_u64(&mut out, LOAD_ADDRESS);
+    push_u64(&mut out, LOAD_ADDRESS);
+    push_u64(&mut out, code_filesz);
+    push_u64(&mut out, code_filesz);
+    push_u64(&mut out, page);
+    // The data segment: its own page, read and write.
+    push_u32(&mut out, PT_LOAD);
+    push_u32(&mut out, PF_READ_WRITE);
+    push_u64(&mut out, data_offset);
+    push_u64(&mut out, data_vaddr);
+    push_u64(&mut out, data_vaddr);
+    push_u64(&mut out, data.len() as u64);
+    push_u64(&mut out, data.len() as u64);
+    push_u64(&mut out, page);
+    for byte in code {
+        out.push(*byte);
+    }
+    for _ in code_filesz..data_offset {
+        out.push(0);
+    }
+    for byte in data {
+        out.push(*byte);
+    }
+    out
+}
+
 /// The bytes of `code` placed after the headers of an `executable` built from it.
 pub fn code_offset() -> usize {
     ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES
