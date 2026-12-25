@@ -2825,6 +2825,26 @@ def scvtf_s_w(rd, rn):
 def ucvtf_s_w(rd, rn):
     return _fconv(0x9E230000, 0x1E230000, False, rd, rn)
 
+
+
+def fmla_2s(rd, rn, rm):
+    return _vec3(0x0E20CC00, rd, rn, rm)
+
+def fmls_2s(rd, rn, rm):
+    return _vec3(0x0EA0CC00, rd, rn, rm)
+
+def fmls_2d(rd, rn, rm):
+    return _vec3(0x4EE0CC00, rd, rn, rm)
+
+def fadd_2s(rd, rn, rm):
+    return _vec3(0x0E20D400, rd, rn, rm)
+
+def fsub_2s(rd, rn, rm):
+    return _vec3(0x0EA0D400, rd, rn, rm)
+
+def fmulx_2s(rd, rn, rm):
+    return _vec3(0x0E20DC00, rd, rn, rm)
+
 def ext_16b(rd, rn, rm, index):
     if rd > 31 or rn > 31 or rm > 31 or index > 15:
         return None
@@ -6530,6 +6550,7 @@ MODEL = {f.__name__: f for f in (
     smnegl_x, umnegl_x, mneg_w, mul_w,
     addhn_2s, addhn2_4s, subhn_4h, subhn2_8h_s, subhn_2s, raddhn_2s, raddhn2_4s, rsubhn_2s, rsubhn2_4s,
     sshl_d, ushl_d, sqshl_d, uqshl_d, sshr_d, ushr_d, srshr_d, urshr_d, sqshlu_d, sri_d, sli_d,
+    fmla_2s, fmls_2s, fmls_2d, fadd_2s, fsub_2s, fmulx_2s,
     uaddl_8h_b, uaddl2_8h_b, uaddl_4s_h, ssubl_4s_h, usubl_8h_b, usubl_4s_h, usubl2_8h_b,
     smax_8h, umin_8h,
     sqneg_16b, sqneg_2s, sqxtun_2s_d, sqxtun2_4s_d, uqxtn2_8h_s, sqxtn_d_s,
@@ -7592,6 +7613,18 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvtau s{a[0]}, s{a[1]}"
     if name == "fcvtns_s":
         return f"fcvtns s{a[0]}, s{a[1]}"
+    if name == "fmla_2s":
+        return f"fmla v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fmls_2s":
+        return f"fmls v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fmls_2d":
+        return f"fmls v{a[0]}.2d, v{a[1]}.2d, v{a[2]}.2d"
+    if name == "fadd_2s":
+        return f"fadd v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fsub_2s":
+        return f"fsub v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
+    if name == "fmulx_2s":
+        return f"fmulx v{a[0]}.2s, v{a[1]}.2s, v{a[2]}.2s"
     if name == "fcvtms_x_s":
         return f"fcvtms x{a[0]}, s{a[1]}"
     if name == "fcvtns_x_s":

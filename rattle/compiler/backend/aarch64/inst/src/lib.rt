@@ -9028,6 +9028,39 @@ pub fn ucvtf_s_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x9E23_0000, 0x9E23_0000, false, rd, rn)
 }
 
+// The fused-multiply, subtract and estimate cells on the 2S/2D
+// tiles the fused-add grids did not cover.
+
+/// Encodes `FMLA Vd.2S, Vn.2S, Vm.2S`.
+pub fn fmla_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E20_CC00, rd, rn, rm)
+}
+
+/// Encodes `FMLS Vd.2S, Vn.2S, Vm.2S`.
+pub fn fmls_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0EA0_CC00, rd, rn, rm)
+}
+
+/// Encodes `FMLS Vd.2D, Vn.2D, Vm.2D`.
+pub fn fmls_2d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EE0_CC00, rd, rn, rm)
+}
+
+/// Encodes `FADD Vd.2S, Vn.2S, Vm.2S`.
+pub fn fadd_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E20_D400, rd, rn, rm)
+}
+
+/// Encodes `FSUB Vd.2S, Vn.2S, Vm.2S`.
+pub fn fsub_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0EA0_D400, rd, rn, rm)
+}
+
+/// Encodes `FMULX Vd.2S, Vn.2S, Vm.2S`.
+pub fn fmulx_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0E20_DC00, rd, rn, rm)
+}
+
 // Pre- and post-indexed 32-bit loads and stores, and the exclusive pairs:
 // LDXR reads and STXR writes conditionally, returning the status in a W
 // register. The acquire and release halves order memory like their LSE
