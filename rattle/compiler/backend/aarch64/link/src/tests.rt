@@ -560,7 +560,7 @@ fn object_file_carries_the_named_relocation_types() {
         assert_eq!(&file[at + 16..at + 24], &num.to_le_bytes()[..]);
     }
 }
-se super::{macho_executable_with_data,apply_abs64_relocations,object_file,executable_with_sections,pe_executable_imports,executable_with_data,
+use super::{macho_executable_with_data,apply_abs64_relocations,object_file,executable_with_sections,pe_executable_imports,executable_with_data,
     CPU_TYPE_ARM64, ELF_HEADER_BYTES,
     EM_AARCH64, LOAD_ADDRESS, MACHO_PAGE,
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
