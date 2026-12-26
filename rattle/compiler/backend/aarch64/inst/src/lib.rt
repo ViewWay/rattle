@@ -9634,30 +9634,20 @@ pub fn fcmeq_2d_zero(rd: u8, rn: u8) -> Option<[u8; 4]> {
 pub fn smaxv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x0E70_A800, 0x0E70_A800, true, rd, rn)
 }
-}
-}
 
 /// Encodes `UMAXV Hd, Vn.4H`.
 pub fn umaxv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x2E70_A800, 0x2E70_A800, true, rd, rn)
-}
-}
 }
 
 /// Encodes `SMINV Hd, Vn.4H`.
 pub fn sminv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x0E71_A800, 0x0E71_A800, true, rd, rn)
 }
-}
-}
-}
 
 /// Encodes `UMINV Hd, Vn.4H`.
 pub fn uminv_h_4h(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x2E71_A800, 0x2E71_A800, true, rd, rn)
-}
-}
-}
 }
 
 // The 16-byte narrowing shifts the signed and unsigned-unsigned

@@ -117,6 +117,8 @@ assert_eq!(mul_8h_elt(0, 1, 2, 8), None, "an H tile has 8 lanes");
     assert_eq!(mla_4s_elt(4, 5, 20, 1), Some([0xA4, 0x00, 0xB4, 0x6F]));
 }
 
+#[test]
+fn encodes_the_widening_multiplies_by_element() {
     assert_eq!(smlal_4s_h_elt(0, 1, 2, 1), Some([0x20, 0x20, 0x52, 0x0F]));
     assert_eq!(sqdmull_4s_h_elt(0, 1, 2, 2), Some([0x20, 0xB0, 0x62, 0x0F]));
     assert_eq!(sqdmlal_4s_h_elt(0, 1, 2, 2), Some([0x20, 0x30, 0x62, 0x0F]));
@@ -322,8 +324,6 @@ assert_eq!(fmla_d_lane(0, 1, 2, 2), None, "a D tile has no lane 2");
     assert_eq!(fmulx_4s_elt(0, 1, 2, 2), Some([0x20, 0x98, 0x82, 0x6F]));
     assert_eq!(sqdmulh_4s_elt(0, 1, 2, 1), Some([0x20, 0xC0, 0xA2, 0x4F]));
     assert_eq!(sqrdmulh_4s_elt(0, 1, 2, 1), Some([0x20, 0xD0, 0xA2, 0x4F]));
-}
-
 }
 
 #[test]
