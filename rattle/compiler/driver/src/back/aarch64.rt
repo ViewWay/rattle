@@ -8,15 +8,16 @@
 //! Each of a batch's functions enters one program of its own: the baseline's
 //! [`compile_mir_program`] lowers the real MIR onto its mirror and carries
 //! the functions the calls reach, so a call of another function of the same
-//! batch runs inside the caller's program. What the baseline's subset of the
-//! MIR does not carry comes back as a [`Refusal`], worded as the x86
-//! [`codegen::Refusal`] that the failure channel already reports.
+//! batch runs inside the caller's program, and a call of another batch of
+//! the crate reaches across the batches the same way. What the baseline's
+//! subset of the MIR does not carry comes back as a [`Refusal`], worded as
+//! the x86 [`codegen::Refusal`] that the failure channel already reports.
 //!
 //! Known narrowness of this slice: a function called from two programs is
 //! lowered once per program, so its bytes appear again under each caller; a
-//! call of another batch's function refuses as `NoSuchFunction`; and a
-//! program's bytes stay whole under its entry's symbol, with no relocations,
-//! so `outside` stays empty until the relocatable route is in.
+//! call of an item no batch of the crate names refuses as `NoSuchFunction`;
+//! and a program's bytes stay whole under its entry's symbol, with no
+//! relocations, so `outside` stays empty until the relocatable route is in.
 
 use crate::back::Compiled;
 use crate::checked::Checked;
@@ -31,27 +32,34 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// Compiles the batches' code for the aarch64 target: one baseline program
-/// per function, each with the functions of its batch that its calls reach.
-/// A function the baseline refuses gives a [`Failure`] of its own, through
-/// the same channel the x86 entries report through.
+/// per function, each with the functions of the crate that its calls reach,
+/// in its own batch or another. A function the baseline refuses gives a
+/// [`Failure`] of its own, through the same channel the x86 entries report
+/// through.
 pub fn compile_checked(checked: &[Arc<Checked>]) -> Result<Vec<Arc<Compiled>>, Errors> {
-    let mut all = Vec::with_capacity(checked.len());
-    'batches: for batch in checked {
-        let functions = batch.unit.functions();
-        let mut by_id: HashMap<ItemId, usize> = HashMap::new();
-        'known: for (position, named) in functions.iter().enumerate() {
-            by_id.insert(named.id(), position);
+    // One index over every batch: a call names its target by the item, and
+    // the item may live in another batch of the crate. The index is built
+    // in one pass before any program is compiled, so a caller of any batch
+    // finds every function of the crate.
+    let mut by_id: HashMap<ItemId, (usize, usize)> = HashMap::new();
+    // The lowering reads the real MIR, so unpack every function once.
+    let mut reals: Vec<Vec<Function<'_>>> = Vec::with_capacity(checked.len());
+    'batches: for (index, batch) in checked.iter().enumerate() {
+        let mut unpacked = Vec::with_capacity(batch.unit.functions().len());
+        'known: for (position, named) in batch.unit.functions().iter().enumerate() {
+            by_id.insert(named.id(), (index, position));
+            unpacked.push(named.item().get());
         }
-        // The lowering reads the real MIR, so unpack every function once.
-        let mut reals: Vec<Function<'_>> = Vec::with_capacity(functions.len());
-        'known: for named in functions {
-            reals.push(named.item().get());
-        }
+        reals.push(unpacked);
+    }
 
+    let mut all = Vec::with_capacity(checked.len());
+    'batches: for (index, batch) in checked.iter().enumerate() {
+        let functions = batch.unit.functions();
         let mut failures = Vec::new();
         let mut definitions = Vec::with_capacity(functions.len());
         'functions: for (position, named) in functions.iter().enumerate() {
-            match program_of(&reals[position], &reals, &by_id) {
+            match program_of(&reals[index][position], &reals, &by_id) {
                 Ok(bytes) => definitions.push(definition_of(named, bytes)),
                 Err(refusal) => failures.push(Failure::at_item(named.id(), refused_of(refusal))),
             }
@@ -69,13 +77,15 @@ pub fn compile_checked(checked: &[Arc<Checked>]) -> Result<Vec<Arc<Compiled>>, E
 }
 
 /// Compiles one function as the entry of its program, together with every
-/// function of the same batch that its calls reach, near or far. A call
-/// names its target by the item, and the program fills the slots after the
-/// entry in the order [`compile_mir_program`] takes them.
+/// function of the crate that its calls reach, in its own batch or another,
+/// near or far. A call names its target by the item, and the program fills
+/// the slots after the entry in the order the closure finds them, which is
+/// the order [`compile_mir_program`] takes them; the `bl` distances follow
+/// the program's final layout.
 fn program_of(
     entry: &Function,
-    reals: &[Function],
-    by_id: &HashMap<ItemId, usize>,
+    reals: &[Vec<Function<'_>>],
+    by_id: &HashMap<ItemId, (usize, usize)>,
 ) -> Result<Vec<u8>, Refusal> {
     let mut seen: HashSet<ItemId> = HashSet::new();
     let mut callees: Vec<Callee> = Vec::new();
@@ -86,10 +96,10 @@ fn program_of(
         }
         let position = match by_id.get(&id) {
             Some(found) => *found,
-            // `direct_callees` only names the batch's own functions.
+            // `direct_callees` only names the crate's own functions.
             None => continue,
         };
-        let real = &reals[position];
+        let real = &reals[position.0][position.1];
         callees.push(Callee {
             item: id,
             function: real,
@@ -101,9 +111,11 @@ fn program_of(
     compile_mir_program(entry, &callees)
 }
 
-/// The batch's own functions that this function's calls name. A generic
-/// instantiation is left to the lowering, which refuses it by name.
-fn direct_callees(function: &Function, by_id: &HashMap<ItemId, usize>) -> Vec<ItemId> {
+/// The crate's own functions that this function's calls name, whichever
+/// batch holds them. A generic instantiation is left to the lowering, and
+/// an item no batch names is left out here, so the lowering refuses the
+/// call as `NoSuchFunction`.
+fn direct_callees(function: &Function, by_id: &HashMap<ItemId, (usize, usize)>) -> Vec<ItemId> {
     let mut found = Vec::new();
     let mut statements = AllStatements::new(function.body);
     'walk: while let Some(statement) = &statements.next() {

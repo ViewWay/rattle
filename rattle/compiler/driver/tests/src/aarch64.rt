@@ -113,6 +113,53 @@ pub fn half(x: f64) -> f64 {
 }
 
 #[test]
+fn a_call_across_batches_reaches_the_other_batch() {
+    // The module's functions are lowered into another batch than the
+    // root's: `root` calls into it, `step` calls back to `root` and on to
+    // `twice`, so the closure crosses the batches and closes over the
+    // cycle, and each of the three functions gets a program with bytes.
+    let mut session = open();
+    let mut files = Memory::new();
+    files.insert(
+        ROOT,
+        "#![targets(\"aarch64-linux\")]
+mod inner;
+pub fn root(x: u64) -> u64 {
+    inner::step(x)
+}"
+            .as_bytes()
+            .to_vec(),
+    );
+    files.insert(
+        "src/inner.rs",
+        "pub fn step(x: u64) -> u64 {
+    twice(x) + root(x)
+}
+pub fn twice(x: u64) -> u64 {
+    x + x
+}"
+            .as_bytes()
+            .to_vec(),
+    );
+    let pool = Pool::new(1);
+    session.load(&files, ROOT, &pool).expect("it loads");
+
+    let object = session
+        .object(&pool)
+        .expect("the closure reaches across the batches");
+    let mut batches = object.into_batches();
+    assert!(batches.len() >= 2, "the crate lowered into more than one batch");
+    let mut programs = 0;
+    'each: while let Some(batch) = batches.pop() {
+        'one: for definition in batch.definitions() {
+            assert!(definition.contents().size() > 0, "each program has bytes");
+            programs += 1;
+        }
+    }
+    assert_eq!(programs, 3, "root, step and twice each have a program");
+}
+
+#[test]
 fn a_frame_over_the_local_limit_is_worded_large_frame() {
     // Over the baseline's `MAX_LOCALS` (510): the one refusal the two
     // backends name alike, so it keeps its x86 name.
