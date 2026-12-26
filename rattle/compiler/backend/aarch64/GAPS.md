@@ -57,7 +57,7 @@ instruction model covers, and what `aarch64/inst` has today:
 | Conditional | `CSEL`, `CSINC`, `CSINV`, `CSNEG`, `CCMP`, `FCSEL` (the last needs FP) | all but `FCSEL`: present |
 | Branches | `B`, `BL`, `B.cond`, `CBZ`, `CBNZ`, `TBZ`, `TBNZ`, `BR`, `BLR`, `RET` | present |
 | Loads and stores | unsigned offset (all widths), register offset, unscaled, pre- and post-index, `LDP`/`STP`, `LDRSW`, sign- and zero-extending loads, PC-relative literals, `PRFM` | all present but the 32-bit pre- and post-index forms and the exclusive pair |
-| Atomics and ordering | `LDAR`, `STLR`, `CAS`, `SWP`, `LDADD`, `DMB`, `DSB`, `ISB` (the runtime's futex, locks and atomics need them) | present (the LSE forms; the `LDXR`/`STXR` pair forms are missing) |
+| Atomics and ordering | `LDAR`, `STLR`, `CAS`, `SWP`, `LDADD`, `DMB`, `DSB`, `ISB` (the runtime's futex, locks and atomics need them) | present (the LSE forms and the exclusive-pair forms — `LDXR`/`STXR`/`LDAXR`/`STLXR` in both widths, all pinned against `llvm-mc`) |
 | System | `SVC`, `BRK`, `NOP`, `MSR`/`MRS` (for a thread pointer) | present |
 | Floating point and SIMD | the whole `F`/`V` register file, moves, converts, arithmetic, lanes | missing; x86-64 covers it in `x86/inst`, `x86/encode` and the `double` pass |
 
