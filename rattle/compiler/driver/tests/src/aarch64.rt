@@ -1,0 +1,82 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A crate that serves the aarch64 target compiles through the AArch64
+//! baseline: each function becomes a program, and what the baseline does
+//! not carry comes back refused by name.
+
+use driver::{Error, Session};
+use engine::Mode;
+use files::Memory;
+use limits::{CompilationConfig, EffortConfig};
+use pool::Pool;
+
+const ROOT: &str = "src/lib.rt";
+
+fn open() -> Session {
+    Session::new(
+        Mode::OneShot,
+        "app",
+        CompilationConfig::default(),
+        EffortConfig::default(),
+        Vec::new(),
+        &[],
+    )
+}
+
+#[test]
+fn an_aarch64_crate_compiles_each_function() {
+    let mut session = open();
+    let mut files = Memory::new();
+    files.insert(
+        ROOT,
+        "#![targets(\"aarch64-linux\")]
+pub fn twice(x: u64) -> u64 {
+    x + x
+}
+pub fn four(x: u64) -> u64 {
+    twice(twice(x))
+}"
+            .as_bytes()
+            .to_vec(),
+    );
+    let pool = Pool::new(1);
+    session.load(&files, ROOT, &pool).expect("it loads");
+
+    let object = session.object(&pool).expect("the aarch64 route compiles it");
+    let mut batches = object.into_batches();
+    assert_eq!(batches.len(), 1);
+    let definitions = batches.pop().expect("the batch has its functions").definitions();
+    assert_eq!(definitions.len(), 2);
+    'each: for definition in definitions {
+        assert!(definition.contents().size() > 0, "each program has bytes");
+    }
+}
+
+#[test]
+fn an_aarch64_crate_refuses_what_the_baseline_does_not_carry() {
+    let mut session = open();
+    let mut files = Memory::new();
+    files.insert(
+        ROOT,
+        "#![targets(\"aarch64-linux\")]
+pub fn half(x: f64) -> f64 {
+    x / 2.0
+}"
+            .as_bytes()
+            .to_vec(),
+    );
+    let pool = Pool::new(1);
+    session.load(&files, ROOT, &pool).expect("it loads");
+
+    match session.object(&pool) {
+        Ok(_) => assert!(false, "the float has no code on aarch64"),
+        Err(errors) => {
+            assert_eq!(errors.len(), 1);
+            assert!(errors.first().is_some_and(|it| match it.error() {
+                Error::Refused(_) => true,
+                _ => false,
+            }));
+        }
+    }
+}

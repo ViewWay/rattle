@@ -3,32 +3,61 @@
 
 //! The driver's aarch64 route: a crate that serves
 //! [`BuildTarget::Aarch64Linux`] gets its code from the AArch64 baseline
-//! under `backend/aarch64/baseline`, not from the x86 generator. This slice
-//! makes no code yet: until the route to the baseline is in, every function
-//! comes back refused through the same failure channel the x86 entries
-//! report through.
+//! under `backend/aarch64/baseline`, not from the x86 generator.
+//!
+//! Each of a batch's functions enters one program of its own: the baseline's
+//! [`compile_mir_program`] lowers the real MIR onto its mirror and carries
+//! the functions the calls reach, so a call of another function of the same
+//! batch runs inside the caller's program. What the baseline's subset of the
+//! MIR does not carry comes back as a [`Refusal`], worded as the x86
+//! [`codegen::Refusal`] that the failure channel already reports.
+//!
+//! Known narrowness of this slice: a function called from two programs is
+//! lowered once per program, so its bytes appear again under each caller; a
+//! call of another batch's function refuses as `NoSuchFunction`; and a
+//! program's bytes stay whole under its entry's symbol, with no relocations,
+//! so `outside` stays empty until the relocatable route is in.
 
 use crate::back::Compiled;
 use crate::checked::Checked;
 use crate::error::{Error, Failure};
 use crate::outputs::Errors;
+use baseline::{Callee, Refusal, compile_mir_program};
+use base::ItemId;
+use codegen::Named;
+use mir::{AllStatements, Function, FunctionRef, PackedFunction, Statement};
+use object::{Code, Contents, Declaration, Definition, Symbol};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// Compiles the batches' code for the aarch64 target. No code is made yet:
-/// each of a batch's functions is refused as [`codegen::Refusal::Unsupported`],
-/// so the crate's build fails with one named refusal per function.
+/// Compiles the batches' code for the aarch64 target: one baseline program
+/// per function, each with the functions of its batch that its calls reach.
+/// A function the baseline refuses gives a [`Failure`] of its own, through
+/// the same channel the x86 entries report through.
 pub fn compile_checked(checked: &[Arc<Checked>]) -> Result<Vec<Arc<Compiled>>, Errors> {
     let mut all = Vec::with_capacity(checked.len());
     'batches: for batch in checked {
+        let functions = batch.unit.functions();
+        let mut by_id: HashMap<ItemId, usize> = HashMap::new();
+        'known: for (position, named) in functions.iter().enumerate() {
+            by_id.insert(named.id(), position);
+        }
+        // The lowering reads the real MIR, so unpack every function once.
+        let mut reals: Vec<Function<'_>> = Vec::with_capacity(functions.len());
+        'known: for named in functions {
+            reals.push(named.item().get());
+        }
+
         let mut failures = Vec::new();
-        'parts: for part in &batch.parts {
-            failures.push(Failure::at_item(
-                part.id,
-                Error::Refused(codegen::Refusal::Unsupported),
-            ));
+        let mut definitions = Vec::with_capacity(functions.len());
+        'functions: for (position, named) in functions.iter().enumerate() {
+            match program_of(&reals[position], &reals, &by_id) {
+                Ok(bytes) => definitions.push(definition_of(named, bytes)),
+                Err(refusal) => failures.push(Failure::at_item(named.id(), refused_of(refusal))),
+            }
         }
         all.push(Arc::new(Compiled {
-            functions: object::Batch::new(Vec::new()),
+            functions: object::Batch::new(definitions),
             declarations: object::Batch::new(Vec::new()),
             outside: Vec::new(),
             failures,
@@ -37,4 +66,74 @@ pub fn compile_checked(checked: &[Arc<Checked>]) -> Result<Vec<Arc<Compiled>>, E
         }));
     }
     Ok(all)
+}
+
+/// Compiles one function as the entry of its program, together with every
+/// function of the same batch that its calls reach, near or far. A call
+/// names its target by the item, and the program fills the slots after the
+/// entry in the order [`compile_mir_program`] takes them.
+fn program_of(
+    entry: &Function,
+    reals: &[Function],
+    by_id: &HashMap<ItemId, usize>,
+) -> Result<Vec<u8>, Refusal> {
+    let mut seen: HashSet<ItemId> = HashSet::new();
+    let mut callees: Vec<Callee> = Vec::new();
+    let mut work: Vec<ItemId> = direct_callees(entry, by_id);
+    'close: while let Some(id) = work.pop() {
+        if !seen.insert(id) {
+            'close: continue;
+        }
+        let position = match by_id.get(&id) {
+            Some(found) => *found,
+            // `direct_callees` only names the batch's own functions.
+            None => continue,
+        };
+        let real = &reals[position];
+        callees.push(Callee {
+            item: id,
+            function: real,
+        });
+        'reach: for id in direct_callees(real, by_id) {
+            work.push(id);
+        }
+    }
+    compile_mir_program(entry, &callees)
+}
+
+/// The batch's own functions that this function's calls name. A generic
+/// instantiation is left to the lowering, which refuses it by name.
+fn direct_callees(function: &Function, by_id: &HashMap<ItemId, usize>) -> Vec<ItemId> {
+    let mut found = Vec::new();
+    let mut statements = AllStatements::new(function.body);
+    'walk: while let Some(statement) = &statements.next() {
+        if let Statement::Call(_, callee, _) = statement
+            && let FunctionRef::Function(item, generics) = callee
+            && generics.len() == 0
+            && by_id.contains_key(item)
+        {
+            found.push(*item);
+        }
+    }
+    found
+}
+
+/// The object definition of one function's program: the bytes whole, under
+/// the function's own symbol, with the name and no interface, since no
+/// other crate has compiled against it yet.
+fn definition_of(named: &Named<PackedFunction>, bytes: Vec<u8>) -> Definition {
+    Definition::new(
+        Declaration::new(Symbol::Function(named.id()), named.name().clone(), Vec::new()),
+        Contents::Code(Code::new(bytes, Vec::new())),
+    )
+}
+
+/// The x86 wording of the baseline's refusal. Only a frame over
+/// [`baseline::MAX_LOCALS`] has an x86 name of its own; everything else is
+/// the x86 side's plain `Unsupported`.
+fn refused_of(refusal: Refusal) -> Error {
+    match refusal {
+        Refusal::FrameTooLarge => Error::Refused(codegen::Refusal::LargeFrame),
+        _ => Error::Refused(codegen::Refusal::Unsupported),
+    }
 }

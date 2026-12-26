@@ -15,6 +15,7 @@ rattle_library(
         "//compiler/backend/abi/ffi/foreign",
         "//compiler/backend/abi/layout",
         "//compiler/backend/abi/tables/recipes",
+        "//compiler/backend/aarch64/baseline",
         "//compiler/backend/bodies:mir_library",
         "//compiler/backend/codegen",
         "//compiler/backend/codegen/baseline:x64_backend",

@@ -5,6 +5,8 @@
 #![dialect(Rust)]
 
 #[cfg(test)]
+mod aarch64;
+#[cfg(test)]
 mod damaged;
 #[cfg(test)]
 mod dependencies;
