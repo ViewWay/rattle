@@ -7,9 +7,10 @@
 //! The input mirrors the shape of the compiler's MIR for the subset it
 //! covers, with the same variant and field names as `mir::{Operand, Rvalue,
 //! BinaryOp, UnaryOp, Statement}`: integer locals, constants, the integer
-//! binary and unary operators, assignment and a two-armed conditional. The
-//! real MIR is a proved structure that this unproved Rust-dialect crate cannot
-//! read yet; when that is bridged the generator below takes it unchanged.
+//! binary and unary operators, assignment and a two-armed conditional.
+//! [`compile_mir_function`] reads the real MIR, `mir::Function`, and lowers
+//! the part of it that the mirror can express onto that mirror before the
+//! same generator runs; everything else it refuses by name.
 //!
 //! Every local is an 8-byte stack slot at `SP + 8 * index`. The parameters
 //! arrive in X0-X7 and are stored into their slots at entry; the result is
@@ -37,6 +38,11 @@ use inst::{
     str_x_uimm, sub_x, subs_x, ubfm_x, udiv_x,
 };
 use std::vec::Vec;
+
+use mir::{
+    BinaryOp as MirBinaryOp, Entry, Function as MirFunction, IntTy, Mode, Operand as MirOperand,
+    Rvalue as MirRvalue, Statement as MirStatement, Ty, UnaryOp as MirUnaryOp,
+};
 
 /// A local variable's index.
 pub type Local = u32;
@@ -233,6 +239,39 @@ pub enum Refusal {
     TooManyArguments,
     /// A call to a function the program does not have.
     NoSuchFunction,
+    /// A local the function does not have.
+    NoSuchLocal,
+    /// A constant whose bits need more than a `u64`.
+    WideConstant,
+    /// A constant outside its type's width.
+    ConstantOutOfRange,
+    /// A type the slots cannot hold: a float, a pointer, a term or a 128-bit
+    /// integer.
+    UnsupportedType,
+    /// Arithmetic on an integer narrower than 64 bits, which the 64-bit
+    /// slots would not wrap to that width.
+    NarrowArithmetic,
+    /// A unary operator the mirror does not have, such as `CountOnes`.
+    UnsupportedUnary,
+    /// A binary operator the mirror does not have, such as `ThreeWay`.
+    UnsupportedBinary,
+    /// A mode the mirror does not have: a strict shift, a saturating multiply
+    /// or a strict signed division or remainder.
+    UnsupportedMode,
+    /// A cast that is neither an integer widening nor an integer truncation
+    /// within 64 bits.
+    UnsupportedCast,
+    /// An rvalue the mirror does not have, such as `Construct` or `Load`.
+    UnsupportedRvalue,
+    /// A statement the mirror does not have, such as `Store`, `Call` or
+    /// `Cond`.
+    UnsupportedStatement,
+    /// A body that ends without `Return`.
+    MissingReturn,
+    /// A `Return` that another statement follows.
+    ReturnNotLast,
+    /// A coroutine, whose entry resumes instead of starting.
+    ResumedEntry,
 }
 
 /// Compiles a program of functions to its bytes: the entry point first.
@@ -272,6 +311,307 @@ pub fn compile(function: &Function) -> Result<Vec<u8>, Refusal> {
 /// Whether `width` is one of the memory widths: 8, 16, 32 or 64.
 pub fn sized(width: u32) -> bool {
     width == 8 || width == 16 || width == 32 || width == 64
+}
+
+/// Compiles a function of the real MIR, `mir::Function`, to its bytes.
+///
+/// The parameters are the first locals, then the variables, each an 8-byte
+/// slot as in [`compile`]; the body's `Return` writes the result into slot 0
+/// and must be its last statement. What compiles is the mirror's subset of
+/// the real MIR: `Operand` as a local or a constant of an integer type of up
+/// to 64 bits (narrow constants are extended to the slot), `Unary` `Neg` and
+/// `Not`, `Binary` integer arithmetic, comparisons, bit logic and wrapping
+/// shifts on 64-bit integers (`Strict` add, subtract and multiply trap on
+/// overflow as `Checked` does, `Saturating` add and subtract saturate, and
+/// a division or remainder by zero traps), `Cast` as an integer widening
+/// and `TruncatingCast` as an integer narrowing, and `Assign`. Every other
+/// rvalue, statement, type or entry is a [`Refusal`], never a guess.
+pub fn compile_mir_function(function: &MirFunction<'_>) -> Result<Vec<u8>, Refusal> {
+    let params = function.parameters.len();
+    if params > 8 {
+        return Err(Refusal::TooManyParameters);
+    }
+    let count = params + function.variables.len();
+    if count > MAX_LOCALS as usize {
+        return Err(Refusal::FrameTooLarge);
+    }
+    // Slot 0 takes the result, so a function with no local still has one.
+    let locals = if count < 1 { 1 } else { count as u32 };
+    match function.entry {
+        Entry::Start => {}
+        Entry::Resume(..) => return Err(Refusal::ResumedEntry),
+    }
+    let mut body = Vec::new();
+    let mut returned = false;
+    let mut rest = function.body.clone();
+    while let Some(statement) = rest.next() {
+        if returned {
+            return Err(Refusal::ReturnNotLast);
+        }
+        match statement {
+            MirStatement::Assign(local, rvalue) => {
+                if local >= locals {
+                    return Err(Refusal::NoSuchLocal);
+                }
+                body.extend(mir_assign(local as Local, &rvalue, locals)?);
+            }
+            MirStatement::Return(operand) => {
+                let operand = mir_operand(operand, locals)?;
+                body.push(Statement::Assign(0, Rvalue::Operand(operand)));
+                returned = true;
+            }
+            _ => return Err(Refusal::UnsupportedStatement),
+        }
+    }
+    if !returned {
+        return Err(Refusal::MissingReturn);
+    }
+    compile(&Function {
+        params: params as u8,
+        locals,
+        body,
+    })
+}
+
+/// The width and signedness of the integer a `Ty` is, where `bool` is 8
+/// unsigned bits and `usize` and `isize` are 64: `None` for every other
+/// type and for the 128-bit integers.
+fn integer(ty: Ty) -> Option<(u32, bool)> {
+    match ty {
+        Ty::Bool => Some((8, false)),
+        Ty::Usize => Some((64, false)),
+        Ty::Isize => Some((64, true)),
+        Ty::Int(int) => match int {
+            IntTy::U8 => Some((8, false)),
+            IntTy::U16 => Some((16, false)),
+            IntTy::U32 => Some((32, false)),
+            IntTy::U64 => Some((64, false)),
+            IntTy::I8 => Some((8, true)),
+            IntTy::I16 => Some((16, true)),
+            IntTy::I32 => Some((32, true)),
+            IntTy::I64 => Some((64, true)),
+            IntTy::U128 | IntTy::I128 => None,
+        },
+        _ => None,
+    }
+}
+
+/// The real operand as the mirror's: a local it has, or its constant
+/// extended to the 64-bit slot as its type signs it.
+fn mir_operand(operand: MirOperand, locals: u32) -> Result<Operand, Refusal> {
+    match operand {
+        MirOperand::Copy(local) => {
+            if local >= locals {
+                return Err(Refusal::NoSuchLocal);
+            }
+            Ok(Operand::Copy(local))
+        }
+        MirOperand::Constant(ty, bits) => {
+            let (width, signed) = match integer(ty) {
+                Some(int) => int,
+                None => return Err(Refusal::UnsupportedType),
+            };
+            if width == 64 {
+                return Ok(Operand::Constant(bits));
+            }
+            let mask = (1u64 << width) - 1;
+            if bits & !mask != 0 {
+                return Err(Refusal::ConstantOutOfRange);
+            }
+            let sign = 1u64 << (width - 1);
+            let extended = if signed && bits & sign != 0 { bits | !mask } else { bits };
+            Ok(Operand::Constant(extended))
+        }
+        MirOperand::WideConstant(..) => Err(Refusal::WideConstant),
+    }
+}
+
+/// The statements that give `local` the real rvalue's value.
+fn mir_assign(local: Local, rvalue: &MirRvalue<'_>, locals: u32)
+-> Result<Vec<Statement>, Refusal> {
+    match rvalue {
+        MirRvalue::Operand(operand) => give(local, Rvalue::Operand(mir_operand(*operand, locals)?)),
+        MirRvalue::Unary(op, ty, operand) => {
+            let operand = mir_operand(*operand, locals)?;
+            let (width, _) = mir_integer(*ty)?;
+            if width != 64 {
+                return Err(Refusal::NarrowArithmetic);
+            }
+            let value = match op {
+                MirUnaryOp::Neg => Rvalue::Unary(UnaryOp::Neg, operand),
+                MirUnaryOp::Not => Rvalue::Unary(UnaryOp::Not, operand),
+                _ => return Err(Refusal::UnsupportedUnary),
+            };
+            give(local, value)
+        }
+        MirRvalue::Binary(op, ty, left, right) => {
+            mir_binary(local, *op, *ty, *left, *right, locals)
+        }
+        MirRvalue::Cast(from, to, operand) => mir_cast(true, local, *from, *to, *operand, locals),
+        MirRvalue::TruncatingCast(from, to, operand) => {
+            mir_cast(false, local, *from, *to, *operand, locals)
+        }
+        _ => Err(Refusal::UnsupportedRvalue),
+    }
+}
+
+/// The one statement that gives `local` the value.
+fn give(local: Local, value: Rvalue) -> Result<Vec<Statement>, Refusal> {
+    Ok(Vec::from([Statement::Assign(local, value)]))
+}
+
+fn mir_integer(ty: Ty) -> Result<(u32, bool), Refusal> {
+    match integer(ty) {
+        Some(int) => Ok(int),
+        None => Err(Refusal::UnsupportedType),
+    }
+}
+
+/// The statements that give `local` the real binary operator's value. The
+/// operand type settles the signedness of a division, a remainder and a
+/// shift, and whether an arithmetic has the 64 bits it needs.
+fn mir_binary(
+    local: Local,
+    op: MirBinaryOp,
+    ty: Ty,
+    left: MirOperand,
+    right: MirOperand,
+    locals: u32,
+) -> Result<Vec<Statement>, Refusal> {
+    let (width, signed) = mir_integer(ty)?;
+    let left = mir_operand(left, locals)?;
+    let right = mir_operand(right, locals)?;
+    let at = |value| wide(local, width, value);
+    let value = match op {
+        MirBinaryOp::Add(mode) => {
+            return mir_mode(mode, at(Rvalue::Binary(BinaryOp::Add, left, right)),
+                at(Rvalue::Checked(CheckedOp::Add, left, right)),
+                at(Rvalue::Saturating(SaturatingOp::Add, signed, left, right)))
+        }
+        MirBinaryOp::Sub(mode) => {
+            return mir_mode(mode, at(Rvalue::Binary(BinaryOp::Sub, left, right)),
+                at(Rvalue::Checked(CheckedOp::Sub, left, right)),
+                at(Rvalue::Saturating(SaturatingOp::Sub, signed, left, right)))
+        }
+        MirBinaryOp::Mul(mode) => {
+            return mir_mode(mode, at(Rvalue::Binary(BinaryOp::Mul, left, right)),
+                at(Rvalue::Checked(CheckedOp::Mul, left, right)),
+                Err(Refusal::UnsupportedMode))
+        }
+        MirBinaryOp::Div(mode) => {
+            let divide = if signed { BinaryOp::SDiv } else { BinaryOp::UDiv };
+            return mir_division(mode, signed, local, Rvalue::Binary(divide, left, right), right)
+        }
+        MirBinaryOp::Rem(mode) => {
+            let remainder = if signed { BinaryOp::SRem } else { BinaryOp::URem };
+            return mir_division(mode, signed, local, Rvalue::Binary(remainder, left, right), right)
+        }
+        MirBinaryOp::BitAnd => Rvalue::Binary(BinaryOp::BitAnd, left, right),
+        MirBinaryOp::BitOr => Rvalue::Binary(BinaryOp::BitOr, left, right),
+        MirBinaryOp::BitXor => Rvalue::Binary(BinaryOp::BitXor, left, right),
+        MirBinaryOp::Shl(Mode::Wrapping) => {
+            return at(Rvalue::Binary(BinaryOp::Shl, left, right))
+        }
+        MirBinaryOp::Shr(Mode::Wrapping) => {
+            let shift = if signed { BinaryOp::AShr } else { BinaryOp::LShr };
+            return at(Rvalue::Binary(shift, left, right))
+        }
+        // A strict or saturating shift has no counterpart; its shift amount
+        // is what would be out of range, not its result.
+        MirBinaryOp::Shl(_) | MirBinaryOp::Shr(_) => return Err(Refusal::UnsupportedMode),
+        MirBinaryOp::Eq => Rvalue::Binary(BinaryOp::Eq, left, right),
+        MirBinaryOp::Ne => Rvalue::Binary(BinaryOp::Ne, left, right),
+        MirBinaryOp::Lt => Rvalue::Binary(BinaryOp::Lt, left, right),
+        MirBinaryOp::Le => Rvalue::Binary(BinaryOp::Le, left, right),
+        MirBinaryOp::Gt => Rvalue::Binary(BinaryOp::Gt, left, right),
+        MirBinaryOp::Ge => Rvalue::Binary(BinaryOp::Ge, left, right),
+        _ => return Err(Refusal::UnsupportedBinary),
+    };
+    give(local, value)
+}
+
+/// The statement for `value` when the type has the 64 bits arithmetic
+/// needs; a narrower integer would wrap in the slot where it should wrap at
+/// its width.
+fn wide(local: Local, width: u32, value: Rvalue) -> Result<Vec<Statement>, Refusal> {
+    if width != 64 {
+        return Err(Refusal::NarrowArithmetic);
+    }
+    give(local, value)
+}
+
+/// The statements for the mode: `wrapping` for `Wrapping`, a trap or a
+/// saturation for `Strict` and `Saturating`, and a refusal for `AnyNan`.
+fn mir_mode(
+    mode: Mode,
+    wrapping: Result<Vec<Statement>, Refusal>,
+    strict: Result<Vec<Statement>, Refusal>,
+    saturating: Result<Vec<Statement>, Refusal>,
+) -> Result<Vec<Statement>, Refusal> {
+    match mode {
+        Mode::Wrapping => wrapping,
+        Mode::Strict => strict,
+        Mode::Saturating => saturating,
+        Mode::AnyNan => Err(Refusal::UnsupportedMode),
+    }
+}
+
+/// A division or a remainder: `local` first takes whether the divisor is
+/// nonzero, and zero runs the trap, an add of `u64::MAX` and 1 that
+/// overflows into `BRK #0`. A strict signed one would also have to trap on
+/// `MIN / -1`, which the mirror cannot, so it is refused.
+fn mir_division(
+    mode: Mode,
+    signed: bool,
+    local: Local,
+    quotient: Rvalue,
+    divisor: Operand,
+) -> Result<Vec<Statement>, Refusal> {
+    if mode == Mode::AnyNan || (signed && mode == Mode::Strict) {
+        return Err(Refusal::UnsupportedMode);
+    }
+    let test = Rvalue::Binary(BinaryOp::Ne, divisor, Operand::Constant(0));
+    let trap = Rvalue::Checked(CheckedOp::Add, Operand::Constant(u64::MAX), Operand::Constant(1));
+    Ok(Vec::from([
+        Statement::Assign(local, test),
+        Statement::Cond(
+            Operand::Copy(local),
+            Vec::from([Statement::Assign(local, quotient)]),
+            Vec::from([Statement::Assign(local, trap)]),
+        ),
+    ]))
+}
+
+/// A cast between integers within 64 bits: a widening `Cast` copies the
+/// extended slot, and a `TruncatingCast` keeps the low bits of `to`, then
+/// extends them as `to` signs them.
+fn mir_cast(
+    exact: bool,
+    local: Local,
+    from: Ty,
+    to: Ty,
+    operand: MirOperand,
+    locals: u32,
+) -> Result<Vec<Statement>, Refusal> {
+    let operand = mir_operand(operand, locals)?;
+    let (from_width, _) = mir_integer(from)?;
+    let (to_width, to_signed) = mir_integer(to)?;
+    if exact {
+        if from_width > to_width || (from_width == to_width && from != to) {
+            return Err(Refusal::UnsupportedCast);
+        }
+        return give(local, Rvalue::Operand(operand));
+    }
+    if to_width > from_width || to == Ty::Bool {
+        return Err(Refusal::UnsupportedCast);
+    }
+    let width = match to_width {
+        8 => Width::Bits8,
+        16 => Width::Bits16,
+        32 => Width::Bits32,
+        _ => return give(local, Rvalue::Operand(operand)),
+    };
+    give(local, Rvalue::Narrow(width, to_signed, operand))
 }
 
 /// The frame of a function with `locals` slots and the link register's slot,

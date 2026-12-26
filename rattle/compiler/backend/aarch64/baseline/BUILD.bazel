@@ -10,6 +10,7 @@ rattle_library(
     deps = [
         "//compiler/backend/aarch64/assembler",
         "//compiler/backend/aarch64/inst",
+        "//compiler/mir",
         "//library/std",
     ],
 )
