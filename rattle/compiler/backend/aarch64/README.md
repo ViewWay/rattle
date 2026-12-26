@@ -39,7 +39,7 @@ Mach-O hello prints its message after `codesign -s -` signs it.
   specification text `aapcs64/aapcs64.rst` (ARM-software/abi-aa): r0-r7 carry
   arguments and results, "SP mod 16 = 0", and later arguments start at SP in
   slots rounded to 8 bytes.
-- All 1711 bit-exact vectors against an independent Python model of the
+- All 1726 bit-exact vectors against an independent Python model of the
   encoders, `tools/llvm_mc_check.py` (whose bitmask encoder is itself checked
   against ARM's `DecodeBitMasks` rule), which also assembles each vector's
   instruction with LLVM's `llvm-mc` for a third opinion (see below).

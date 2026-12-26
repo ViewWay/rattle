@@ -2513,3 +2513,25 @@ assert_eq!(uqsub_h(0, 1, 2), Some([0x20, 0x2c, 0x62, 0x7e]));
 assert_eq!(uqsub_s(0, 1, 2), Some([0x20, 0x2c, 0xa2, 0x7e]));
 assert_eq!(uqsub_d(0, 1, 2), Some([0x20, 0x2c, 0xe2, 0x7e]));
 }
+
+/// The lane field split, arbitrated lane by lane against llvm-mc: the
+/// halfword lanes 4-7 sit under the top bit, the word lanes swap the
+/// index and the top bit, and the doubleword lanes take only the top.
+#[test]
+fn the_lane_field_split_matches_llvm_mc_lane_by_lane() {
+    assert_eq!(ld1_lane_h(0, 2, 4), Some([0x40, 0x40, 0x40, 0x4D]));
+    assert_eq!(ld1_lane_h(0, 2, 5), Some([0x40, 0x48, 0x40, 0x4D]));
+    assert_eq!(ld1_lane_h(0, 2, 6), Some([0x40, 0x50, 0x40, 0x4D]));
+    assert_eq!(ld1_lane_s(0, 2, 1), Some([0x40, 0x90, 0x40, 0x0D]));
+    assert_eq!(ld1_lane_s(0, 2, 2), Some([0x40, 0x80, 0x40, 0x4D]));
+    assert_eq!(st1_lane_h(0, 2, 4), Some([0x40, 0x40, 0x00, 0x4D]));
+    assert_eq!(st1_lane_h(0, 2, 5), Some([0x40, 0x48, 0x00, 0x4D]));
+    assert_eq!(st1_lane_s(0, 2, 1), Some([0x40, 0x90, 0x00, 0x0D]));
+    assert_eq!(st1_lane_s(0, 2, 2), Some([0x40, 0x80, 0x00, 0x4D]));
+    assert_eq!(ld2_lane_s(0, 2, 1), Some([0x40, 0x90, 0x60, 0x0D]));
+    assert_eq!(ld2_lane_s(0, 2, 2), Some([0x40, 0x80, 0x60, 0x4D]));
+    assert_eq!(st3_lane_s(0, 2, 2), Some([0x40, 0xA0, 0x00, 0x4D]));
+    assert_eq!(ld4_lane_h(0, 2, 5), Some([0x40, 0x68, 0x60, 0x4D]));
+    assert_eq!(ld2_lane_d(0, 2, 1), Some([0x40, 0x84, 0x60, 0x4D]));
+    assert_eq!(ld1_lane_h_post_imm(0, 1, 5), Some([0x20, 0x48, 0xDF, 0x4D]));
+}

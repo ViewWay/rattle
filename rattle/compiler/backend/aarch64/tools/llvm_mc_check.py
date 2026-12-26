@@ -1426,7 +1426,7 @@ def _lane_ldst1(name, rt, rn, lane):
             base = 0x0D408000
         if lane > 3:
             return None
-        return le(base | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+        return le(base | ((lane & 1) << 12) | ((lane >> 1) << 30) | (rn << 5) | rt)
     base = 0x0D008400
     if name.startswith("ld1"):
         base = 0x0D408400
@@ -1437,62 +1437,62 @@ def _lane_ldst1(name, rt, rn, lane):
 def ld2_lane_s(rt, rn, lane):
     if rt > 30 or rn > 31 or lane > 3:
         return None
-    return le(0x0D608000 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D608000 | ((lane & 1) << 12) | ((lane >> 1) << 30) | (rn << 5) | rt)
 
 def ld2_lane_d(rt, rn, lane):
-    if rt > 30 or rn > 31 or lane > 3:
+    if rt > 30 or rn > 31 or lane > 1:
         return None
-    return le(0x0D608400 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D608400 | (lane << 30) | (rn << 5) | rt)
 
 def ld3_lane_s(rt, rn, lane):
     if rt > 30 or rn > 31 or lane > 3:
         return None
-    return le(0x0D40A000 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D40A000 | ((lane & 1) << 12) | ((lane >> 1) << 30) | (rn << 5) | rt)
 
 def ld3_lane_d(rt, rn, lane):
-    if rt > 30 or rn > 31 or lane > 3:
+    if rt > 30 or rn > 31 or lane > 1:
         return None
-    return le(0x0D40A400 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D40A400 | (lane << 30) | (rn << 5) | rt)
 
 def ld4_lane_s(rt, rn, lane):
     if rt > 30 or rn > 31 or lane > 3:
         return None
-    return le(0x0D60A000 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D60A000 | ((lane & 1) << 12) | ((lane >> 1) << 30) | (rn << 5) | rt)
 
 def ld4_lane_d(rt, rn, lane):
-    if rt > 30 or rn > 31 or lane > 3:
+    if rt > 30 or rn > 31 or lane > 1:
         return None
-    return le(0x0D60A400 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D60A400 | (lane << 30) | (rn << 5) | rt)
 
 def st2_lane_s(rt, rn, lane):
     if rt > 30 or rn > 31 or lane > 3:
         return None
-    return le(0x0D208000 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D208000 | ((lane & 1) << 12) | ((lane >> 1) << 30) | (rn << 5) | rt)
 
 def st2_lane_d(rt, rn, lane):
-    if rt > 30 or rn > 31 or lane > 3:
+    if rt > 30 or rn > 31 or lane > 1:
         return None
-    return le(0x0D208400 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D208400 | (lane << 30) | (rn << 5) | rt)
 
 def st3_lane_s(rt, rn, lane):
     if rt > 30 or rn > 31 or lane > 3:
         return None
-    return le(0x0D00A000 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D00A000 | ((lane & 1) << 12) | ((lane >> 1) << 30) | (rn << 5) | rt)
 
 def st3_lane_d(rt, rn, lane):
-    if rt > 30 or rn > 31 or lane > 3:
+    if rt > 30 or rn > 31 or lane > 1:
         return None
-    return le(0x0D00A400 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D00A400 | (lane << 30) | (rn << 5) | rt)
 
 def st4_lane_s(rt, rn, lane):
     if rt > 30 or rn > 31 or lane > 3:
         return None
-    return le(0x0D20A000 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D20A000 | ((lane & 1) << 12) | ((lane >> 1) << 30) | (rn << 5) | rt)
 
 def st4_lane_d(rt, rn, lane):
-    if rt > 30 or rn > 31 or lane > 3:
+    if rt > 30 or rn > 31 or lane > 1:
         return None
-    return le(0x0D20A400 | ((lane >> 1) << 12) | ((lane & 1) << 30) | (rn << 5) | rt)
+    return le(0x0D20A400 | (lane << 30) | (rn << 5) | rt)
 
 
 def ld2_lane_b(rt, rn, lane):

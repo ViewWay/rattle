@@ -6978,7 +6978,7 @@ pub fn ld1_lane_h(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if lane > 7 {
         return None;
     }
-    let word = 0x0D40_4000 | (((lane >> 1) as u32) << 12) | (((lane & 1) as u32) << 11)
+    let word = 0x0D40_4000 | (((lane >> 1) & 1) as u32) << 12 | (((lane & 1) as u32) << 11)
         | (((lane >> 2) as u32) << 30);
     lane_ldst(word, rt, rn, lane)
 }
@@ -6988,7 +6988,7 @@ pub fn ld1_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if lane > 3 {
         return None;
     }
-    let word = 0x0D40_8000 | (((lane >> 1) as u32) << 12) | (((lane & 1) as u32) << 30);
+    let word = 0x0D40_8000 | (((lane & 1) as u32) << 12) | (((lane >> 1) as u32) << 30);
     lane_ldst(word, rt, rn, lane)
 }
 
@@ -7014,7 +7014,7 @@ pub fn st1_lane_h(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if lane > 7 {
         return None;
     }
-    let word = 0x0D00_4000 | (((lane >> 1) as u32) << 12) | (((lane & 1) as u32) << 11)
+    let word = 0x0D00_4000 | (((lane >> 1) & 1) as u32) << 12 | (((lane & 1) as u32) << 11)
         | (((lane >> 2) as u32) << 30);
     lane_ldst(word, rt, rn, lane)
 }
@@ -7024,7 +7024,7 @@ pub fn st1_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if lane > 3 {
         return None;
     }
-    let word = 0x0D00_8000 | (((lane >> 1) as u32) << 12) | (((lane & 1) as u32) << 30);
+    let word = 0x0D00_8000 | (((lane & 1) as u32) << 12) | (((lane >> 1) as u32) << 30);
     lane_ldst(word, rt, rn, lane)
 }
 
@@ -7044,18 +7044,17 @@ pub fn ld2_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 || lane > 3 {
         return None;
     }
-    let word = 0x0D60_8000 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D60_8000 | (((lane & 1) as u32) << 12)
+        | (((lane >> 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
 /// Encodes `LD2 {Vt.D, V(t+1).D}[lane], [Xn]`.
 pub fn ld2_lane_d(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
-    if rt > 30 || rn > 31 || lane > 3 {
+    if rt > 30 || rn > 31 || lane > 1 {
         return None;
     }
-    let word = 0x0D60_8400 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D60_8400 | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
@@ -7064,18 +7063,17 @@ pub fn ld3_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 || lane > 3 {
         return None;
     }
-    let word = 0x0D40_A000 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D40_A000 | (((lane & 1) as u32) << 12)
+        | (((lane >> 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
 /// Encodes `LD3 {Vt.D, V(t+1).D, V(t+2).D}[lane], [Xn]`.
 pub fn ld3_lane_d(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
-    if rt > 30 || rn > 31 || lane > 3 {
+    if rt > 30 || rn > 31 || lane > 1 {
         return None;
     }
-    let word = 0x0D40_A400 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D40_A400 | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
@@ -7084,18 +7082,17 @@ pub fn ld4_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 || lane > 3 {
         return None;
     }
-    let word = 0x0D60_A000 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D60_A000 | (((lane & 1) as u32) << 12)
+        | (((lane >> 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
 /// Encodes `LD4 {Vt.D, V(t+1).D, V(t+2).D, V(t+3).D}[lane], [Xn]`.
 pub fn ld4_lane_d(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
-    if rt > 30 || rn > 31 || lane > 3 {
+    if rt > 30 || rn > 31 || lane > 1 {
         return None;
     }
-    let word = 0x0D60_A400 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D60_A400 | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
@@ -7104,18 +7101,17 @@ pub fn st2_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 || lane > 3 {
         return None;
     }
-    let word = 0x0D20_8000 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D20_8000 | (((lane & 1) as u32) << 12)
+        | (((lane >> 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
 /// Encodes `ST2 {Vt.D, V(t+1).D}[lane], [Xn]`.
 pub fn st2_lane_d(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
-    if rt > 30 || rn > 31 || lane > 3 {
+    if rt > 30 || rn > 31 || lane > 1 {
         return None;
     }
-    let word = 0x0D20_8400 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D20_8400 | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
@@ -7124,18 +7120,17 @@ pub fn st3_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 || lane > 3 {
         return None;
     }
-    let word = 0x0D00_A000 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D00_A000 | (((lane & 1) as u32) << 12)
+        | (((lane >> 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
 /// Encodes `ST3 {Vt.D, V(t+1).D, V(t+2).D}[lane], [Xn]`.
 pub fn st3_lane_d(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
-    if rt > 30 || rn > 31 || lane > 3 {
+    if rt > 30 || rn > 31 || lane > 1 {
         return None;
     }
-    let word = 0x0D00_A400 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D00_A400 | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
@@ -7144,18 +7139,17 @@ pub fn st4_lane_s(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 || lane > 3 {
         return None;
     }
-    let word = 0x0D20_A000 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D20_A000 | (((lane & 1) as u32) << 12)
+        | (((lane >> 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
 /// Encodes `ST4 {Vt.D, V(t+1).D, V(t+2).D, V(t+3).D}[lane], [Xn]`.
 pub fn st4_lane_d(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
-    if rt > 30 || rn > 31 || lane > 3 {
+    if rt > 30 || rn > 31 || lane > 1 {
         return None;
     }
-    let word = 0x0D20_A400 | (((lane >> 1) as u32) << 12)
-        | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
+    let word = 0x0D20_A400 | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
 
@@ -7188,7 +7182,7 @@ pub fn ld1_lane_h_post_imm(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 || lane > 7 {
         return None;
     }
-    let word = 0x0DC0_4000 | (((lane >> 1) as u32) << 12) | (((lane & 1) as u32) << 11)
+    let word = 0x0DC0_4000 | (((lane >> 1) & 1) as u32) << 12 | (((lane & 1) as u32) << 11)
         | (((lane >> 2) as u32) << 30) | (0x1F << 16) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
 }
