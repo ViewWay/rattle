@@ -13,8 +13,10 @@ only the syscall number in X8 and the trap:
 
 | Leaf | Syscall | Words |
 |---|---|---|
+| `exit_group_leaf` | 94 | 3 |
+| `exit_thread_leaf` | 93 | 3 |
 | `write_leaf` | 64 | 3 |
-| `exit_leaf` | 93 | 2 |
+| `exit_leaf` | 94 | 2 |
 | `syscall6` | any (X8 from X6) | 9 |
 | `getpid_leaf` | 172 | 3 |
 | `gettid_leaf` | 178 | 3 |
