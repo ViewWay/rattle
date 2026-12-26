@@ -1447,6 +1447,14 @@ pub fn push_macho_proven_fixups(out: &mut Vec<u8>) {
     }
 }
 
+/// A macOS executable in the proven layout that prints the hello
+/// message: `hello_macos` is position-independent as a unit — its
+/// `ADR` carries the message's distance from its own instruction — so
+/// the trampoline can lead it into the guarded entry region.
+pub fn macos_hello_proven_executable() -> Vec<u8> {
+    macho_executable_proven(&with_trampoline(macos_trampoline(), &hello_macos().unwrap()))
+}
+
 /// A macOS executable in the proven layout whose exit status is the
 /// result of `program`: the trampoline calls through X3 and exits with
 /// X0 over `SVC #0x80`, and the writer is the one that signs, passes
