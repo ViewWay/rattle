@@ -137,7 +137,7 @@ def main() -> int:
             "clock_monotonic": "SYS_CLOCK_GETTIME", "close": "SYS_CLOSE",
             "read": "SYS_READ", "openat": "SYS_OPENAT", "futex": "SYS_FUTEX",
             "raw_clone": "SYS_CLONE", "signals_block": "SYS_RT_SIGPROCMASK",
-            "exit": "SYS_EXIT", "exit_group": "SYS_EXIT_GROUP",
+            "exit": "SYS_EXIT_GROUP", "exit_group": "SYS_EXIT_GROUP",
             "exit_thread": "SYS_EXIT", "mmap_anonymous": "SYS_MMAP",
             "futex_wait": "SYS_FUTEX", "futex_wake": "SYS_FUTEX",
         }
@@ -186,6 +186,25 @@ def main() -> int:
         STEPS.append(("README word counts match the audit", not word_drift))
         if word_drift:
             print("[FAIL] README word counts match the audit:", word_drift)
+        # The README's syscall-number column meets the same tables: a
+        # row whose number disagrees with sys or darwin is drift.
+        num_drift = []
+        for label, sysname in pairs.items():
+            base = sysname[4:]
+            if base not in sys_consts:
+                continue
+            row = re.search(r"\| `" + label + r"_leaf` \| (\d+) \|", readme)
+            if row and int(row.group(1)) != sys_consts[base]:
+                num_drift.append((label + "_leaf", int(row.group(1)), sys_consts[base]))
+        for label, base in darwin_pairs.items():
+            if base not in darwin_consts:
+                continue
+            row = re.search(r"\| `" + label + r"_leaf` \| (\d+) \|", readme)
+            if row and int(row.group(1)) != darwin_consts[base]:
+                num_drift.append((label + "_leaf", int(row.group(1)), darwin_consts[base]))
+        STEPS.append(("README numbers match the tables", not num_drift))
+        if num_drift:
+            print("[FAIL] README numbers match the tables:", num_drift)
 
 
     failed = [name for name, ok in STEPS if not ok]
