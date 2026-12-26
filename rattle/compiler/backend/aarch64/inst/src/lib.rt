@@ -765,6 +765,11 @@ pub fn fmov_d(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x1E60_4000, 0x1E20_4000, true, rd, rn)
 }
 
+/// Encodes `FMOV Sd, Sn`, the single-precision register move.
+pub fn fmov_s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x1E60_4000, 0x1E20_4000, false, rd, rn)
+}
+
 // The fused multiply-add family and the sign/width helpers, then the
 // register moves between the FP file and the integer file, and the half
 // conversions.

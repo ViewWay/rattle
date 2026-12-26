@@ -6902,6 +6902,10 @@ def fmov_d(rd, rn):
     return _fconv(0x1E604000, 0x1E204000, True, rd, rn)
 
 
+def fmov_s(rd, rn):
+    return _fconv(0x1E604000, 0x1E204000, False, rd, rn)
+
+
 def ldr_d_uimm(rt, rn, byte_offset):
     if rt > 31 or rn > 31 or byte_offset % 8 or byte_offset > 32760:
         return None
@@ -7289,7 +7293,7 @@ MODEL = {f.__name__: f for f in (
     st1_16b, st1_4s, st1_2reg_16b, st1_2reg_4s, ld1_16b_post_x, ld1_4s_post_x,
     st1_16b_post_x, st1_4s_post_x, ld1_16b_post_imm, st1_4s_post_imm, ld2_16b, st2_16b,
     fcmp_d, fcmp_s, fcmp_d_zero, fcmp_s_zero, fcsel_d, scvtf_d, ucvtf_d,
-    fcvtzs_x, fcvtzu_x, fcvt_d_s, fcvt_s_d, fmov_d, ldr_d_uimm, str_d_uimm,
+    fcvtzs_x, fcvtzu_x, fcvt_d_s, fcvt_s_d, fmov_d, fmov_s, ldr_d_uimm, str_d_uimm,
     ldp_x, stp_x, stp_x_pre, ldp_x_pre, ldp_x_post, stp_x_post, ldar_x, stlr_x, dsb_sy, dmb_sy,
     isb_sy, nop,
 )}
@@ -10442,6 +10446,8 @@ def asm(name: str, a: list) -> str | None:
         return f"fcvt s{a[0]}, d{a[1]}"
     if name == "fmov_d":
         return f"fmov d{a[0]}, d{a[1]}"
+    if name == "fmov_s":
+        return f"fmov s{a[0]}, s{a[1]}"
     if name in ("ldr_d_uimm", "str_d_uimm"):
         return f"{name[:3]} d{a[0]}, [{sp(a[1])}, #{a[2]}]"
     if name in ("ldr_q_uimm", "str_q_uimm"):
