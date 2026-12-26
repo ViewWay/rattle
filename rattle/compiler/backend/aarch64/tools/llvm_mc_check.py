@@ -6629,6 +6629,74 @@ def sha256su1_4s(rd, rn, rm):
     return _vec3(0x5E006000, rd, rn, rm)
 
 
+def sha512h(rd, rn, rm):
+    return _vec3(0xCE628000, rd, rn, rm)
+
+
+def sha512h2(rd, rn, rm):
+    return _vec3(0xCE628400, rd, rn, rm)
+
+
+def sha512su0_2d(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0xCEC08000 | (rn << 5) | rd)
+
+
+def sha512su1_2d(rd, rn, rm):
+    return _vec3(0xCE628800, rd, rn, rm)
+
+
+def sm3tt1a(rd, rn, rm, index):
+    if not reg(rd, rn, rm) or index > 3:
+        return None
+    return le(0xCE428000 | (rm << 16) | (index << 12) | (rn << 5) | rd)
+
+
+def sm3tt1b(rd, rn, rm, index):
+    if not reg(rd, rn, rm) or index > 3:
+        return None
+    return le(0xCE428400 | (rm << 16) | (index << 12) | (rn << 5) | rd)
+
+
+def sm3tt2a(rd, rn, rm, index):
+    if not reg(rd, rn, rm) or index > 3:
+        return None
+    return le(0xCE428800 | (rm << 16) | (index << 12) | (rn << 5) | rd)
+
+
+def sm3tt2b(rd, rn, rm, index):
+    if not reg(rd, rn, rm) or index > 3:
+        return None
+    return le(0xCE428C00 | (rm << 16) | (index << 12) | (rn << 5) | rd)
+
+
+def sm3partw1_4s(rd, rn, rm):
+    return _vec3(0xCE62C000, rd, rn, rm)
+
+
+def sm3partw2_4s(rd, rn, rm):
+    return _vec3(0xCE62C400, rd, rn, rm)
+
+
+def sm4e_4s(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0xCEC08400 | (rn << 5) | rd)
+
+
+def sm4ekey_4s(rd, rn, rm):
+    return _vec3(0xCE62C800, rd, rn, rm)
+
+
+def pmull_1q(rd, rn, rm):
+    return _vec3(0x0EE2E000, rd, rn, rm)
+
+
+def pmull2_1q(rd, rn, rm):
+    return _vec3(0x4EE2E000, rd, rn, rm)
+
+
 def aese_16b(rd, rn):
     if rd > 31 or rn > 31:
         return None
@@ -7499,6 +7567,9 @@ MODEL = {f.__name__: f for f in (
     fmax_8h, fmin_8h, fmaxnm_8h, fminnm_8h, fdiv_8h,
     fabs_8h, fneg_8h, fsqrt_8h, fcmp_h, fcmp_h_zero,
     fcmla_4s, fcmla_8h, fcmla_2s, fcadd_4s, fcadd_8h, fcadd_2s,
+    sha512h, sha512h2, sha512su0_2d, sha512su1_2d,
+    sm3tt1a, sm3tt1b, sm3tt2a, sm3tt2b, sm3partw1_4s, sm3partw2_4s,
+    sm4e_4s, sm4ekey_4s, pmull_1q, pmull2_1q,
     ld1_2s_post_imm, st1_2s_post_imm, ld1_1d_post_x,
     ld1r_16b_post_imm, ld1r_4s_post_imm, ld1r_2d_post_x,
     ld1_lane_b_post_imm, st1_lane_b_post_imm, ld1_lane_h_post_imm, st1_lane_d_post_imm,
@@ -8792,6 +8863,23 @@ def asm(name: str, a: list) -> str | None:
     if name in ("fcmla_4s", "fcmla_8h", "fcmla_2s", "fcadd_4s", "fcadd_8h", "fcadd_2s"):
         mn, arr = name.rsplit("_", 1)
         return f"{mn} v{a[0]}.{arr}, v{a[1]}.{arr}, v{a[2]}.{arr}, #{a[3]}"
+    if name in ("sha512h", "sha512h2"):
+        return f"{name} q{a[0]}, q{a[1]}, v{a[2]}.2d"
+    if name == "sha512su0_2d":
+        return f"sha512su0 v{a[0]}.2d, v{a[1]}.2d"
+    if name == "sha512su1_2d":
+        return f"sha512su1 v{a[0]}.2d, v{a[1]}.2d, v{a[2]}.2d"
+    if name in ("sm3tt1a", "sm3tt1b", "sm3tt2a", "sm3tt2b"):
+        return f"{name} v{a[0]}.4s, v{a[1]}.4s, v{a[2]}.s[{a[3]}]"
+    if name in ("sm3partw1_4s", "sm3partw2_4s", "sm4ekey_4s"):
+        mn, arr = name.rsplit("_", 1)
+        return f"{mn} v{a[0]}.{arr}, v{a[1]}.{arr}, v{a[2]}.{arr}"
+    if name == "sm4e_4s":
+        return f"sm4e v{a[0]}.4s, v{a[1]}.4s"
+    if name == "pmull_1q":
+        return f"pmull v{a[0]}.1q, v{a[1]}.1d, v{a[2]}.1d"
+    if name == "pmull2_1q":
+        return f"pmull2 v{a[0]}.1q, v{a[1]}.2d, v{a[2]}.2d"
     if name == "ld1_2s_post_imm":
         return f"ld1 {{v{a[0]}.2s}}, [x{a[1]}], #8"
     if name == "st1_2s_post_imm":
@@ -11684,7 +11772,7 @@ def assemble(llvm_mc: str, triple: str, line: str, many: bool = False) -> list[i
     # -mattr=+bf16 the BF16 matrix multiply.
     proc = subprocess.run([llvm_mc, f"-triple={triple}", "-show-encoding",
                            "-mattr=+lse,+bf16,+crypto,+rdm,+crc,+dotprod,+fptoint,"
-                           "+fullfp16,+complxnum"],
+                           "+fullfp16,+complxnum,+sha3,+sm4,+aes"],
                           input=line + "\n", capture_output=True, text=True)
     found = re.findall(r"encoding[:=] ?\[(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+)\]", proc.stdout)
     if proc.returncode != 0 or not found:

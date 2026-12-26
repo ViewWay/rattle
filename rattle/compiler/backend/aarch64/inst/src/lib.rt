@@ -3377,6 +3377,104 @@ pub fn sha256su1_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x5E00_6000, rd, rn, rm)
 }
 
+// The v8.2 SHA3 and SM crypt cells. SHA512 talks to whole Q registers
+// and needs +sha3; the SM3/SM4 cells need +sm4; the GCM-tight PMULL
+// multiplies two D halves into one Q and needs +aes. EOR3, RAX1 and
+// BCAX are in the architecture but this llvm-mc build rejects them,
+// so they stay out.
+
+/// Encodes `SHA512H Qd, Qn, Vm.2D`.
+pub fn sha512h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xCE62_8000, rd, rn, rm)
+}
+
+/// Encodes `SHA512H2 Qd, Qn, Vm.2D`.
+pub fn sha512h2(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xCE62_8400, rd, rn, rm)
+}
+
+/// Encodes `SHA512SU0 Vd.2D, Vn.2D`.
+pub fn sha512su0_2d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0xCEC0_8000 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SHA512SU1 Vd.2D, Vn.2D, Vm.2D`.
+pub fn sha512su1_2d(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xCE62_8800, rd, rn, rm)
+}
+
+/// Encodes `SM3TT1A Vd.4S, Vn.4S, Vm.S[index]`; `index` is 0..=3.
+pub fn sm3tt1a(rd: u8, rn: u8, rm: u8, index: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || index > 3 {
+        return None;
+    }
+    Some((0xCE42_8000 | ((rm as u32) << 16) | ((index as u32) << 12)
+        | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SM3TT1B Vd.4S, Vn.4S, Vm.S[index]`.
+pub fn sm3tt1b(rd: u8, rn: u8, rm: u8, index: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || index > 3 {
+        return None;
+    }
+    Some((0xCE42_8400 | ((rm as u32) << 16) | ((index as u32) << 12)
+        | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SM3TT2A Vd.4S, Vn.4S, Vm.S[index]`.
+pub fn sm3tt2a(rd: u8, rn: u8, rm: u8, index: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || index > 3 {
+        return None;
+    }
+    Some((0xCE42_8800 | ((rm as u32) << 16) | ((index as u32) << 12)
+        | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SM3TT2B Vd.4S, Vn.4S, Vm.S[index]`.
+pub fn sm3tt2b(rd: u8, rn: u8, rm: u8, index: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || index > 3 {
+        return None;
+    }
+    Some((0xCE42_8C00 | ((rm as u32) << 16) | ((index as u32) << 12)
+        | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SM3PARTW1 Vd.4S, Vn.4S, Vm.4S`.
+pub fn sm3partw1_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xCE62_C000, rd, rn, rm)
+}
+
+/// Encodes `SM3PARTW2 Vd.4S, Vn.4S, Vm.4S`.
+pub fn sm3partw2_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xCE62_C400, rd, rn, rm)
+}
+
+/// Encodes `SM4E Vd.4S, Vn.4S`, the four-round SM4 block update.
+pub fn sm4e_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0xCEC0_8400 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SM4EKEY Vd.4S, Vn.4S, Vm.4S`, the SM4 key expansion.
+pub fn sm4ekey_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0xCE62_C800, rd, rn, rm)
+}
+
+/// Encodes `PMULL Vd.1Q, Vn.1D, Vm.1D`, the GCM-tight polynomial multiply.
+pub fn pmull_1q(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x0EE2_E000, rd, rn, rm)
+}
+
+/// Encodes `PMULL2 Vd.1Q, Vn.2D, Vm.2D`.
+pub fn pmull2_1q(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EE2_E000, rd, rn, rm)
+}
+
 /// Encodes `AESE Vd.16B, Vn.16B`, AES round encrypt.
 pub fn aese_16b(rd: u8, rn: u8) -> Option<[u8; 4]> {
     if rd > 31 || rn > 31 {
