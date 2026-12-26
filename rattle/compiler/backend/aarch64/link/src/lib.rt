@@ -1093,6 +1093,37 @@ pub fn apply_relocation(
             one[at..at + 8].copy_from_slice(&word.to_le_bytes());
             one
         }
+        R_AARCH64_ABS16 => {
+            let mut one = code;
+            let word = ((target as i64 + addend) as i16).to_le_bytes();
+            let at = offset as usize;
+            one[at..at + 2].copy_from_slice(&word);
+            one
+        }
+        R_AARCH64_PREL16 => {
+            let mut one = code;
+            let word = (((target as i64 + addend)
+                - (image_base as i64 + offset as i64)) as i16).to_le_bytes();
+            let at = offset as usize;
+            one[at..at + 2].copy_from_slice(&word);
+            one
+        }
+        R_AARCH64_PREL32 => {
+            let mut one = code;
+            let word = ((target as i64 + addend)
+                - (image_base as i64 + offset as i64)) as i32;
+            let at = offset as usize;
+            one[at..at + 4].copy_from_slice(&word.to_le_bytes());
+            one
+        }
+        R_AARCH64_PREL64 => {
+            let mut one = code;
+            let word = ((target as i64 + addend)
+                - (image_base as i64 + offset as i64)) as u64;
+            let at = offset as usize;
+            one[at..at + 8].copy_from_slice(&word.to_le_bytes());
+            one
+        }
         _ => code,
     }
 }
@@ -1974,4 +2005,100 @@ pub fn macho_executable_proven_with_data(code: &[u8], data: &[u8]) -> Vec<u8> {
         out.push(0);
     }
     out
+}
+
+// Multi-object linking.
+
+/// One caller-built object for `link_objects`: the bytes of its text,
+/// the names it defines with their byte offsets into its own text, the
+/// names its relocations reference (`externals`, which `symbol`
+/// indexes), and its `(offset, symbol, kind, addend)` relocation
+/// entries — the shape `Assembler::finish_relocatable` exports, with
+/// the placeholder word left in the text for the applier to patch.
+pub struct LinkObject {
+    pub text: Vec<u8>,
+    pub defines: Vec<(Vec<u8>, u32)>,
+    pub externals: Vec<Vec<u8>>,
+    pub relocations: Vec<(u32, u32, u32, i64)>,
+}
+
+/// Why `link_objects` refused: nothing invented stands in for a symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkError {
+    /// `object`'s relocation `symbol` names a symbol no object defines.
+    Unresolved { object: usize, symbol: usize },
+    /// `object` defines `name`, which an earlier object defined too.
+    Duplicate { object: usize, name: usize },
+}
+
+/// Whether two byte strings hold the same name.
+fn same_name(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for index in 0..a.len() {
+        if a[index] != b[index] {
+            return false;
+        }
+    }
+    true
+}
+
+/// Links several caller-built objects into one static ELF64 executable:
+/// the texts concatenate in the order given — the first object's first
+/// byte becoming the entry point — every object's symbols join one
+/// table, its values being the merged image's real addresses, and every
+/// relocation is then applied at its merged offset with its target's
+/// real address, so a cross-object `BL`, `B` or `ADR` carries the
+/// distance the merge actually produced, not the one inside its own
+/// object. A relocation naming a symbol no object defines, or a name
+/// two objects define, is an error: `link_objects` never invents a
+/// default. Each relocation's `offset` must sit inside its object's
+/// text and leave room for the kind's field. The image base the caller
+/// passes is where the merged text begins in memory, for a product of
+/// `executable` that is `LOAD_ADDRESS + code_offset()`.
+pub fn link_objects(objects: &[LinkObject], image_base: u64) -> Result<Vec<u8>, LinkError> {
+    let mut code = Vec::new();
+    let mut bases: Vec<u64> = Vec::new();
+    for object in objects {
+        bases.push(image_base + code.len() as u64);
+        for byte in &object.text {
+            code.push(*byte);
+        }
+    }
+    let mut table: Vec<(Vec<u8>, u64)> = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        for (slot, defined) in object.defines.iter().enumerate() {
+            for known in &table {
+                if same_name(&known.0, &defined.0[..]) {
+                    return Err(LinkError::Duplicate { object: index, name: slot });
+                }
+            }
+            table.push((defined.0.to_vec(), bases[index] + defined.1 as u64));
+        }
+    }
+    for (index, object) in objects.iter().enumerate() {
+        for entry in &object.relocations {
+            if entry.1 as usize >= object.externals.len() {
+                return Err(LinkError::Unresolved { object: index, symbol: entry.1 as usize });
+            }
+            let wanted: &[u8] = &object.externals[entry.1 as usize][..];
+            let mut target: Option<u64> = None;
+            for known in &table {
+                if same_name(&known.0, wanted) {
+                    target = Some(known.1);
+                }
+            }
+            match target {
+                Some(address) => {
+                    let at = (bases[index] - image_base + entry.0 as u64) as u32;
+                    code = apply_relocation(code, image_base, at, entry.2, address, entry.3);
+                }
+                None => {
+                    return Err(LinkError::Unresolved { object: index, symbol: entry.1 as usize })
+                }
+            }
+        }
+    }
+    Ok(executable(&code))
 }

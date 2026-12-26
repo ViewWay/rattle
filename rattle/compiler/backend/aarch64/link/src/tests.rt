@@ -14,6 +14,7 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     apply_call26,
     apply_ldst_abs_lo12_nc, apply_relocation,
     R_AARCH64_PREL16, R_AARCH64_PREL32, R_AARCH64_PREL64,
+    LinkError, LinkObject, link_objects,
     macos_forty_two_executable,
     macho_executable, macos_program_executable, macos_trampoline, pe_executable,
 };
@@ -1111,4 +1112,131 @@ fn applies_the_adr_byte_distance() {
     );
     // delta 0x400: immlo = 0, immhi = 0x100.
     assert_eq!(out[0x350..0x354], [0x08, 0x20, 0x00, 0x10]);
+}
+
+#[test]
+fn links_two_objects_and_patches_the_forward_call() {
+    // Object A calls `helper`, which object B defines one object later:
+    // the placeholder `BL` at the merged image's first word carries
+    // imm26 = 2 — the distance the merge produced, eight bytes to the
+    // second object's second instruction — and the product is the
+    // ordinary ELF executable, the first object's first byte entering.
+    let base = LOAD_ADDRESS + code_offset() as u64;
+    let a = LinkObject {
+        text: bytes(&[[0x00, 0x00, 0x00, 0x94]]),
+        defines: Vec::from([(b"main".to_vec(), 0u32)]),
+        externals: Vec::from([b"helper".to_vec()]),
+        relocations: Vec::from([(0u32, 0u32, R_AARCH64_CALL26, 0i64)]),
+    };
+    let b = LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5], [0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"helper".to_vec(), 4u32)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+    };
+    let file = match link_objects(&[a, b], base) {
+        Ok(file) => file,
+        Err(_) => panic!("two calling objects link"),
+    };
+    assert_eq!(file.len(), 120 + 12);
+    assert_eq!(&file[24..32],
+        &[0x78, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00][..]);
+    // The call: 0x10078 + 8 → helper at 0x10080, imm26 = 2.
+    assert_eq!(&file[120..124], &[0x02, 0x00, 0x00, 0x94][..]);
+    // Object B's own bytes ride unchanged behind the patched word.
+    assert_eq!(&file[124..132],
+        &[0x1f, 0x20, 0x03, 0xd5, 0x1f, 0x20, 0x03, 0xd5][..]);
+}
+
+#[test]
+fn links_backward_call_and_adr_across_objects() {
+    // The second object calls and addresses the first: a backward `BL`
+    // and a backward `ADR`, both carrying negative distances — the
+    // merged layout's real ones, not the placeholders' zeros.
+    let base = LOAD_ADDRESS + code_offset() as u64;
+    let first = LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"later".to_vec(), 0u32)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+    };
+    let second = LinkObject {
+        text: bytes(&[[0x00, 0x00, 0x00, 0x10], [0x00, 0x00, 0x00, 0x94]]),
+        defines: Vec::from([(b"entry".to_vec(), 0u32)]),
+        externals: Vec::from([b"later".to_vec()]),
+        relocations: Vec::from([
+            (0u32, 0u32, R_AARCH64_ADR_PREL_LO21, 0i64),
+            (4u32, 0u32, R_AARCH64_CALL26, 0i64),
+        ]),
+    };
+    let file = match link_objects(&[first, second], base) {
+        Ok(file) => file,
+        Err(_) => panic!("a backward pair links"),
+    };
+    // The ADR at 0x1007C reaching `later` at 0x10078: delta -4, so
+    // immlo = 0 and immhi = 0x7FFFF — the word 0x10FFFFE0, which
+    // llvm-objdump reads back as `adr x0, 0x10078`.
+    assert_eq!(&file[120..124], &[0xe0, 0xff, 0xff, 0x10][..]);
+    // The BL at 0x10080 reaching 0x10078: delta -8, imm26 = 0x3FFFFFE.
+    assert_eq!(&file[124..128], &[0xfe, 0xff, 0xff, 0x97][..]);
+}
+
+#[test]
+fn refuses_unresolved_and_duplicate_symbols() {
+    let base = LOAD_ADDRESS + code_offset() as u64;
+    let ghost = LinkObject {
+        text: bytes(&[[0x00, 0x00, 0x00, 0x94]]),
+        defines: Vec::from([(b"main".to_vec(), 0u32)]),
+        externals: Vec::from([b"ghost".to_vec()]),
+        relocations: Vec::from([(0u32, 0u32, R_AARCH64_CALL26, 0i64)]),
+    };
+    match link_objects(&[ghost], base) {
+        Err(LinkError::Unresolved { object, symbol }) => {
+            assert_eq!(object, 0);
+            assert_eq!(symbol, 0);
+        }
+        _ => panic!("an unresolved name refuses"),
+    }
+    let one = LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"dup".to_vec(), 0u32)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+    };
+    let two = LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"dup".to_vec(), 0u32)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+    };
+    match link_objects(&[one, two], base) {
+        Err(LinkError::Duplicate { object, name }) => {
+            assert_eq!(object, 1);
+            assert_eq!(name, 0);
+        }
+        _ => panic!("a duplicate name refuses"),
+    }
+}
+
+#[test]
+fn dispatches_the_word_types() {
+    // The remaining four vocabulary entries close the dispatcher: the
+    // two ABS halfword forms and the two PC-relative PREL forms.
+    let code = vec![0u8; 16];
+    let out = apply_relocation(
+        code.clone(), 0x1_0000_0000, 0, R_AARCH64_ABS16, 0x1_0000_0178, 0,
+    );
+    assert_eq!(out[0..2], [0x78, 0x01]);
+    let out = apply_relocation(
+        code.clone(), 0x1_0000_0000, 8, R_AARCH64_PREL16, 0x1_0000_0078, 0,
+    );
+    assert_eq!(out[8..10], [0x70, 0x00]);
+    let out = apply_relocation(
+        code.clone(), 0x1_0000_0000, 0, R_AARCH64_PREL32, 0x1_0000_0078, 0,
+    );
+    assert_eq!(out[0..4], [0x78, 0x00, 0x00, 0x00]);
+    let out = apply_relocation(
+        code.clone(), 0x1_0000_0000, 0, R_AARCH64_PREL64, 0x1_0000_0078, 0,
+    );
+    assert_eq!(out[0..8], (0x78u64).to_le_bytes());
 }
