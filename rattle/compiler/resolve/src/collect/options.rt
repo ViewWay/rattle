@@ -164,11 +164,15 @@ impl CrateSettings {
 
 /// A processor and an operating system.
 ///
-/// A crate may name any of these. Only one of them has a backend so far, and the driver refuses the others.
+/// A crate may name any of these. Only the two Linux ones have backends so far, and the driver refuses the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BuildTarget {
     X64Linux,
     Aarch64Linux,
+    X64Macos,
+    Aarch64Macos,
+    X64Windows,
+    Aarch64Windows,
 }
 
 impl BuildTarget {
@@ -176,6 +180,10 @@ impl BuildTarget {
         match name {
             "x86_64-linux" => Some(BuildTarget::X64Linux),
             "aarch64-linux" => Some(BuildTarget::Aarch64Linux),
+            "x86_64-macos" => Some(BuildTarget::X64Macos),
+            "aarch64-macos" => Some(BuildTarget::Aarch64Macos),
+            "x86_64-windows" => Some(BuildTarget::X64Windows),
+            "aarch64-windows" => Some(BuildTarget::Aarch64Windows),
             _ => None,
         }
     }
@@ -184,6 +192,10 @@ impl BuildTarget {
         match self {
             BuildTarget::X64Linux => "x86_64-linux",
             BuildTarget::Aarch64Linux => "aarch64-linux",
+            BuildTarget::X64Macos => "x86_64-macos",
+            BuildTarget::Aarch64Macos => "aarch64-macos",
+            BuildTarget::X64Windows => "x86_64-windows",
+            BuildTarget::Aarch64Windows => "aarch64-windows",
         }
     }
 }
@@ -426,6 +438,10 @@ impl Encode for BuildTarget {
         match self {
             BuildTarget::X64Linux => 0u8.encode(out),
             BuildTarget::Aarch64Linux => 1u8.encode(out),
+            BuildTarget::X64Macos => 2u8.encode(out),
+            BuildTarget::Aarch64Macos => 3u8.encode(out),
+            BuildTarget::X64Windows => 4u8.encode(out),
+            BuildTarget::Aarch64Windows => 5u8.encode(out),
         }
     }
 
@@ -434,6 +450,10 @@ impl Encode for BuildTarget {
         match u8::decode(input)? {
             0 => Ok(BuildTarget::X64Linux),
             1 => Ok(BuildTarget::Aarch64Linux),
+            2 => Ok(BuildTarget::X64Macos),
+            3 => Ok(BuildTarget::Aarch64Macos),
+            4 => Ok(BuildTarget::X64Windows),
+            5 => Ok(BuildTarget::Aarch64Windows),
             _ => Err(input.error(DecodeErrorKind::InvalidValue)),
         }
     }

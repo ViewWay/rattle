@@ -204,6 +204,16 @@ impl Session {
         let compiled = match target {
             BuildTarget::X64Linux => results::code_of(self, &batches, &checked, pool)?,
             BuildTarget::Aarch64Linux => crate::back::aarch64::compile_checked(&checked)?,
+            // `chosen_target` never picks a target that has no backend.
+            BuildTarget::X64Macos
+            | BuildTarget::Aarch64Macos
+            | BuildTarget::X64Windows
+            | BuildTarget::Aarch64Windows =>
+                return Err(vec![Diagnostic::new(
+                    ItemId::root(self.name.as_str()),
+                    Span::new(0, 0),
+                    Error::UnsupportedTarget(target)
+                )]),
         };
         let (mut outside, mut errors) = (Vec::new(), Vec::new());
         for batch in &compiled {
@@ -249,6 +259,10 @@ pub fn has_a_backend(target: BuildTarget) -> bool {
     match target {
         BuildTarget::X64Linux => true,
         BuildTarget::Aarch64Linux => true,
+        BuildTarget::X64Macos => false,
+        BuildTarget::Aarch64Macos => false,
+        BuildTarget::X64Windows => false,
+        BuildTarget::Aarch64Windows => false,
     }
 }
 

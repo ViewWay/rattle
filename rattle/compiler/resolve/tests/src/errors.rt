@@ -463,8 +463,16 @@ fn target_lists_are_canonical_and_dependencies_support_every_target() {
 
 #[test]
 fn unsupported_operating_system_targets_are_rejected() {
-    for target in ["x86_64-macos", "aarch64-macos", "x86_64-windows", "aarch64-windows"] {
-        assert_refused(&format!("#![targets(\"{target}\")]"), Error::UnknownTarget);
+    for (name, target) in [
+        ("x86_64-macos", BuildTarget::X64Macos),
+        ("aarch64-macos", BuildTarget::Aarch64Macos),
+        ("x86_64-windows", BuildTarget::X64Windows),
+        ("aarch64-windows", BuildTarget::Aarch64Windows),
+    ] {
+        // The names are valid targets now; the resolver only refuses them
+        // because the core dependency names no such target either. The driver
+        // refuses a crate that no backend serves.
+        assert_refused(&format!("#![targets(\"{name}\")]"), Error::DependencyLacksTarget(target));
     }
 }
 

@@ -11,6 +11,10 @@ fn target_tags_stay_compatible_with_existing_interfaces() {
     for (target, tag) in [
         (BuildTarget::X64Linux, 0u8),
         (BuildTarget::Aarch64Linux, 1u8),
+        (BuildTarget::X64Macos, 2u8),
+        (BuildTarget::Aarch64Macos, 3u8),
+        (BuildTarget::X64Windows, 4u8),
+        (BuildTarget::Aarch64Windows, 5u8),
     ] {
         assert_eq!(to_payload(&target), vec![tag]);
         assert_eq!(from_payload::<BuildTarget>(&[tag]).expect("a known target"), target);
@@ -21,7 +25,7 @@ fn target_tags_stay_compatible_with_existing_interfaces() {
 
 #[test]
 fn every_other_target_tag_is_refused() {
-    for tag in 2u8..=255u8 {
+    for tag in 6u8..=255u8 {
         let error = from_payload::<BuildTarget>(&[tag]).expect_err("an unknown target");
         assert_eq!(error.kind(), DecodeErrorKind::InvalidValue);
     }
