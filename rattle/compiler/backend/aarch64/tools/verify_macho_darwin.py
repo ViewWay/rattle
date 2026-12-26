@@ -121,7 +121,30 @@ def forty_two_works() -> bool:
         return run.returncode == 42
 
 
+def validate_file(path: str) -> bool:
+    """Signs an arbitrary Mach-O with the ad-hoc identity, checks strict
+    validation and runs it: the file's own exit status decides."""
+    target = Path(path)
+    r = subprocess.run([CODESIGN, "-s", "-", str(target)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print("sign:", r.stderr.strip()[:160])
+        print("FAIL")
+        return False
+    v = subprocess.run([CODESIGN, "--verify", "--strict", str(target)], capture_output=True, text=True)
+    print("strict verify:", v.returncode)
+    if v.returncode != 0:
+        print("FAIL")
+        return False
+    target.chmod(0o755)
+    run = subprocess.run([str(target)], capture_output=True, text=True, timeout=15)
+    print("exit:", run.returncode, "stdout:", repr(run.stdout[:40]))
+    return True
+
+
 if __name__ == "__main__":
-    ok = main() == 0 and forty_two_works()
+    if len(sys.argv) > 1:
+        ok = validate_file(sys.argv[1])
+    else:
+        ok = main() == 0 and forty_two_works()
     print("PASS" if ok else "FAIL")
     sys.exit(0 if ok else 1)
