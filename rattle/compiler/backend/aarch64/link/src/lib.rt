@@ -1297,6 +1297,14 @@ pub fn push_macho_proven_fixups(out: &mut Vec<u8>) {
     }
 }
 
+/// A macOS executable in the proven layout whose exit status is the
+/// result of `program`: the trampoline calls through X3 and exits with
+/// X0 over `SVC #0x80`, and the writer is the one that signs, passes
+/// strict validation and runs on this machine.
+pub fn macos_forty_two_proven_executable() -> Vec<u8> {
+    macho_executable_proven(&with_trampoline(macos_trampoline(), &forty_two().unwrap()))
+}
+
 /// A Mach-O 64 executable for macOS on AArch64 in the proven layout:
 /// the seventeen-command shape the reference shell carries minus the
 /// signature command, which `codesign -s -` adds when it signs. Every

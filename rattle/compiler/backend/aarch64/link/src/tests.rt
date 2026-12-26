@@ -5,6 +5,7 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     TRAMPOLINE_BYTES, code_offset, entry_address, executable,
     forty_two, linux_program_executable, linux_trampoline, macho_code_offset,
     macho_executable_proven, macho_executable_proven_with_data,
+    macos_forty_two_proven_executable,
     macos_forty_two_executable,
     macho_executable, macos_program_executable, macos_trampoline, pe_executable,
 };
@@ -465,4 +466,22 @@ fn proven_macho_carries_data() {
     // The LINKEDIT payloads are unchanged.
     assert_eq!(&image[0x8020..0x8020 + 11],
         &[0x00, 0x05, b'_', b'm', b'a', b'i', b'n', 0x08, 0x02, 0x10, 0x00][..]);
+}
+
+#[test]
+fn wraps_forty_two_in_the_proven_layout() {
+    // The trampoline rides ahead of the program inside the
+    // proven writer's guarded entry region.
+    let image = macos_forty_two_proven_executable();
+    let program = match forty_two() {
+        Ok(program) => program,
+        Err(_) => panic!("6 * 7 compiles"),
+    };
+    // The trampoline: call X3, exit with X0.
+    assert_eq!(&image[0x350..0x350 + 12],
+        &[0x03, 0x00, 0x00, 0x94, 0x30, 0x00, 0x80, 0xD2, 0x01, 0x10,
+          0x00, 0xD4][..]);
+    // The program rides right behind the trampoline.
+    assert_eq!(&image[0x35C..0x35C + program.len()], &program[..]);
+    assert_eq!(image.len(), 3 * 0x4000);
 }
