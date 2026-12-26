@@ -118,7 +118,7 @@ unproved slice here.
 ## 7. How to measure the gap
 
 - Instruction layer: `python3 rattle/compiler/backend/aarch64/tools/llvm_mc_check.py`
-  compares every vector in `aarch64/inst/src/tests.rt` with an independent
+  compares every vector in `aarch64/inst/tests/src/tests.rt` with an independent
   model and with `llvm-mc`; the QEMU and binutils tables were used for the
   field layouts.
 - Crate layer: the CI `tests` phase runs `inst_run`, `abi_run`, `scalar_run`

@@ -1,4 +1,4 @@
-use super::{
+use baseline::{
     Arm, BinaryOp, CheckedOp, Function,
     MAX_LOCALS, Operand, Program, Refusal,
     Rvalue, SaturatingOp, Statement, UnaryOp, Width,

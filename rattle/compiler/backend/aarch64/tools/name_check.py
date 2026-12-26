@@ -36,10 +36,20 @@ def duplicate_definitions(text: str) -> list[str]:
         counts[m.group(1)] = counts.get(m.group(1), 0) + 1
     return sorted(n for n, c in counts.items() if c > 1)
 
+def rattle_name(crate: Path) -> str:
+    """A crate's Rattle name: the `rattle_library`'s `name`, or its directory."""
+    build = crate / "BUILD.bazel"
+    if build.exists():
+        m = re.search(r'rattle_library\(\s*\n\s*name = "([A-Za-z_][A-Za-z0-9_]*)"', build.read_text())
+        if m:
+            return m.group(1)
+    return crate.name
+
 def main() -> int:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
     crates = sorted(p for p in root.iterdir() if (p / "src" / "lib.rt").exists())
-    pubs = {c.name: public_items((c / "src" / "lib.rt").read_text()) for c in crates}
+    crate_names = {c: rattle_name(c) for c in crates}
+    pubs = {crate_names[c]: public_items((c / "src" / "lib.rt").read_text()) for c in crates}
     problems = 0
     for crate in crates:
         dups = duplicate_definitions((crate / "src" / "lib.rt").read_text())
@@ -60,13 +70,14 @@ def main() -> int:
                         print(f"PROBLEM {crate.name}/lib.rt: `{name}` is not public in {module}")
                         problems += 1
         imported: set[str] = set()
+        own = crate_names[crate]
         for m in re.finditer(r"^use\s+([A-Za-z_][A-Za-z0-9_:]*)::\{([^}]*)\}\s*;", tests, re.M | re.S):
             module = m.group(1).split("::")[0]
             names = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", m.group(2))
             imported |= set(names)
             if module == "super":
                 for n in names:
-                    if n not in pubs[crate.name]:
+                    if n not in pubs[own]:
                         print(f"PROBLEM {crate.name}/tests.rt: `{n}` is not public in super")
                         problems += 1
             elif module in pubs:
@@ -81,11 +92,11 @@ def main() -> int:
                 problems += 1
         local_fns = set(re.findall(r"\bfn ([A-Za-z_][A-Za-z0-9_]*)", body))
         called = set(re.findall(r"(?<![.\w:])([A-Za-z_][A-Za-z0-9_]*)\(", body))
-        unresolved = called - imported - local_fns - BUILTINS - set(pubs[crate.name])
+        unresolved = called - imported - local_fns - BUILTINS - set(pubs.get(own, {}))
         for n in sorted(unresolved):
             print(f"PROBLEM {crate.name}/tests.rt: call to `{n}` resolves to nothing")
             problems += 1
-        print(f"{crate.name}: {len(pubs[crate.name])} public items, "
+        print(f"{own}: {len(pubs[own])} public items, "
               f"tests import {len(imported)}, {len(called)} distinct calls checked")
     print(f"{len(crates)} crates: {'no problems' if problems == 0 else f'{problems} problems'}")
     return 1 if problems else 0

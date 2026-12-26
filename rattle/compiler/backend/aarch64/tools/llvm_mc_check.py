@@ -1,6 +1,6 @@
 """Three-way check of the AArch64 encoders' test vectors.
 
-For every `assert_eq!(f(args), Some([...]))` in `../inst/src/tests.rt` this
+For every `assert_eq!(f(args), Some([...]))` in `../inst/tests/src/tests.rt` this
 compares:
 
 1. the bytes written in the test,
@@ -29,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-TESTS = Path(__file__).resolve().parent.parent / "inst" / "src" / "tests.rt"
+TESTS = Path(__file__).resolve().parent.parent / "inst" / "tests" / "src" / "tests.rt"
 COND_NAMES = ["eq", "ne", "cs", "cc", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv"]
 CONSTS = {"COND_VS": 6, "COND_VC": 7, "u8::MAX": 255, "EXT_UXTB": 0, "EXT_UXTH": 1,
            "EXT_UXTW": 2, "EXT_UXTX": 3, "EXT_SXTB": 4, "EXT_SXTH": 5, "EXT_SXTW": 6, "EXT_SXTX": 7}

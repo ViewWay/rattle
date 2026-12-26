@@ -23,8 +23,6 @@
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
-#[cfg(test)]
-mod tests;
 
 use aarch64_assembler::{Assembler, Label, RelocatedOp, RelativeOp, Relocation, Symbol};
 use inst::{

@@ -10,8 +10,6 @@
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
-#[cfg(test)]
-mod tests;
 
 /// Encodes `ADD Xd, Xn, Xm` (64-bit, shifted-register form) as little-endian
 /// instruction bytes. Register 31 denotes XZR in this form, not SP.

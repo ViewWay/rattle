@@ -21,8 +21,6 @@
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
-#[cfg(test)]
-mod tests;
 
 use inst::{
     adr_x, adrp_x, b_cond, b_x, bl_x, cbnz_x, cbz_x, ldr_x_literal, tbz_x, tbnz_x,

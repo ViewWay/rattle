@@ -79,7 +79,7 @@ is installed, `tools/elf_emu_check.py` decodes the instruction forms that
 `baseline` emits and services the write and exit syscalls itself, printing
 hello's message and `exit=42`.
 
-reads every `assert_eq!` vector in `inst/src/tests.rt`, re-encodes it with its
+reads every `assert_eq!` vector in `inst/tests/src/tests.rt`, re-encodes it with its
 own model, assembles the same instruction with `llvm-mc`, and compares all
 three. `--model-only` needs no LLVM. The AArch64 encodings do not depend on the
 operating system; the triples only show that the same machine code is accepted

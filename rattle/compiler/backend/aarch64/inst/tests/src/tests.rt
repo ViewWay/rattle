@@ -3,7 +3,7 @@
 
 //! Bit-exact vectors for isolated AArch64 instruction encodings.
 
-use super::{
+use inst::{
     adr_x, adrp_x, and_x_imm, ands_x_imm, bic_x, bics_x, ccmp_x, ccmp_x_imm, cmp_x_ext, eon_x,
     eor_x_imm, ldur_x, ldr_x_literal, orn_x, orr_x_imm, smaddl_x, smsubl_x, smull_x, smulh_x,
     stur_x, sxtw_x, umaddl_x, umsubl_x, umull_x, umulh_x, uxtw_x, bitmask_fields, EXT_SXTW,
