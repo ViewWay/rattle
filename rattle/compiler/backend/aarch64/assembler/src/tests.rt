@@ -1,5 +1,9 @@
-use super::{Assembler, AssembleError, Label, RelativeOp};
-use inst::{nop, ret_x, COND_VS};
+use super::{
+    Assembler, AssembleError, Label, RelocatedOp, RelativeOp, Relocation,
+    R_AARCH64_ADR_PREL_LO21, R_AARCH64_ADR_PREL_PG_HI21, R_AARCH64_CALL26,
+    R_AARCH64_JUMP26, Symbol,
+};
+use inst::{adr_x, adrp_x, b_x, bl_x, nop, ret_x, COND_VS};
 
 fn bytes(words: &[[u8; 4]]) -> Vec<u8> {
     let mut out = Vec::new();
@@ -121,4 +125,98 @@ fn emit_bytes_rounds_up_with_zeros_and_reports_positions() {
             [0x55, 0x00, 0x00, 0x00],
         ])));
     assert_eq!(a.label_position(label), Some(0));
+}
+
+#[test]
+fn exports_calls_and_branches_to_symbols_as_relocations() {
+    let mut a = Assembler::new();
+    a.emit(nop());
+    a.jump_symbol(RelocatedOp::Call, Symbol { index: 0 });
+    a.jump_symbol(RelocatedOp::Branch, Symbol { index: 3 });
+    let (code, relocations) = match a.finish_relocatable() {
+        Ok(pair) => pair,
+        Err(_) => panic!("externals never fail on range"),
+    };
+    // Each placeholder keeps the opcode of the zero-offset form.
+    assert_eq!(code, bytes(&[
+        nop(),
+        bl_x(0).unwrap(),
+        b_x(0).unwrap(),
+    ]));
+    assert_eq!(relocations.len(), 2);
+    assert_eq!(relocations[0], Relocation {
+        offset: 4,
+        symbol: 0,
+        kind: R_AARCH64_CALL26,
+        addend: 0,
+    });
+    assert_eq!(relocations[1], Relocation {
+        offset: 8,
+        symbol: 3,
+        kind: R_AARCH64_JUMP26,
+        addend: 0,
+    });
+}
+
+#[test]
+fn exports_page_and_byte_addresses_of_symbols() {
+    let mut a = Assembler::new();
+    a.jump_symbol(RelocatedOp::Adrp(2), Symbol { index: 1 });
+    a.jump_symbol(RelocatedOp::Adr(1), Symbol { index: 1 });
+    let (code, relocations) = match a.finish_relocatable() {
+        Ok(pair) => pair,
+        Err(_) => panic!("externals never fail on range"),
+    };
+    assert_eq!(code, bytes(&[
+        adrp_x(2, 0).unwrap(),
+        adr_x(1, 0).unwrap(),
+    ]));
+    assert_eq!(relocations.len(), 2);
+    assert_eq!(relocations[0], Relocation {
+        offset: 0,
+        symbol: 1,
+        kind: R_AARCH64_ADR_PREL_PG_HI21,
+        addend: 0,
+    });
+    assert_eq!(relocations[1], Relocation {
+        offset: 4,
+        symbol: 1,
+        kind: R_AARCH64_ADR_PREL_LO21,
+        addend: 0,
+    });
+}
+
+#[test]
+fn resolves_internal_labels_beside_externals_and_forgets_on_clear() {
+    let mut a = Assembler::new();
+    let back = a.label_here();
+    a.emit(nop());
+    a.jump_symbol(RelocatedOp::Call, Symbol { index: 0 });
+    a.jump(RelativeOp::B, back);
+    let (code, relocations) = match a.finish_relocatable() {
+        Ok(pair) => pair,
+        Err(_) => panic!("both kinds resolve"),
+    };
+    // The internal branch still resolves through `finish`, at word two.
+    assert_eq!(&code[8..12], &b_x(-2).unwrap()[..]);
+    assert_eq!(relocations.len(), 1);
+    assert_eq!(relocations[0].offset, 4);
+
+    a.clear();
+    let (code, relocations) = match a.finish_relocatable() {
+        Ok(pair) => pair,
+        Err(_) => panic!("clear forgets the externals too"),
+    };
+    assert_eq!(code.len(), 0);
+    assert_eq!(relocations.len(), 0);
+
+    // An unbound internal label still fails, even with externals present.
+    let mut a = Assembler::new();
+    let never = a.new_label();
+    a.jump_symbol(RelocatedOp::Branch, Symbol { index: 0 });
+    a.jump(RelativeOp::B, never.label());
+    assert_eq!(
+        a.finish_relocatable(),
+        Err(AssembleError::Unbound { label: never.label() }),
+    );
 }

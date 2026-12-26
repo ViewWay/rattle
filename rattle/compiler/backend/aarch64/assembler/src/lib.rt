@@ -8,6 +8,13 @@
 //! with `jump`. `finish` resolves every reference through the same encoders,
 //! so an offset that does not fit is reported and never truncated.
 //!
+//! A reference may also point at another object: `jump_symbol` appends a
+//! `B`/`BL`/`B.cond`/`ADR`/`ADRP` whose offset field stays zero, and
+//! `finish_relocatable` exports every one of them as a RELA entry with a
+//! verified `R_AARCH64_*` type, ready for `link::object_file`. The
+//! compare-branch and literal shapes have no relocation type in the
+//! AArch64 ELF ABI, so they stay label-only.
+//!
 //! The names follow `x86/assembler`: `new_label`, `label_here`, `bind`,
 //! `finish`. The x86 assembler is proved; this one is not.
 
@@ -25,6 +32,14 @@ use std::vec::Vec;
 /// A place in the code, bound with `bind` or made with `label_here`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Label {
+    pub index: u32,
+}
+
+/// A symbol of another object, referenced with `jump_symbol` and resolved
+/// at link time through a relocation. The index is the symbol's position
+/// in the caller's external list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Symbol {
     pub index: u32,
 }
 
@@ -56,6 +71,31 @@ pub enum RelativeOp {
     Literal(u8),
 }
 
+/// The instruction shapes that carry a relocation. The AArch64 ELF ABI
+/// attaches the verified relocation types only to these four: a branch
+/// (`B` or `B.cond`) carries `JUMP26`, a `BL` carries `CALL26`, an `ADR`
+/// carries `ADR_PREL_LO21`, and an `ADRP` carries `ADR_PREL_PG_HI21`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelocatedOp {
+    Branch,
+    Call,
+    Adr(u8),
+    Adrp(u8),
+}
+
+/// `R_AARCH64_JUMP26`, as verified by `llvm-objdump -r` on `link`'s
+/// `object_file` product.
+pub const R_AARCH64_JUMP26: u32 = 282;
+
+/// `R_AARCH64_CALL26`, as verified in `link`.
+pub const R_AARCH64_CALL26: u32 = 283;
+
+/// `R_AARCH64_ADR_PREL_LO21`, as verified in `link`.
+pub const R_AARCH64_ADR_PREL_LO21: u32 = 274;
+
+/// `R_AARCH64_ADR_PREL_PG_HI21`, as verified in `link`.
+pub const R_AARCH64_ADR_PREL_PG_HI21: u32 = 275;
+
 /// Why `finish` could not produce code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssembleError {
@@ -65,6 +105,20 @@ pub enum AssembleError {
     Unbound { label: Label },
 }
 
+/// One cross-object reference that `finish_relocatable` exported as a RELA
+/// entry. `offset` is the byte position of the placeholder word in the
+/// text, `symbol` the external's index into the caller's list, `kind` a
+/// verified `R_AARCH64_*` constant, and `addend` zero: the four types the
+/// assembler emits are all place-relative, and the place is the entry's
+/// own offset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Relocation {
+    pub offset: u32,
+    pub symbol: u32,
+    pub kind: u32,
+    pub addend: i64,
+}
+
 /// A reference, awaiting the position of its label.
 struct Reference {
     at: u32,
@@ -72,10 +126,18 @@ struct Reference {
     label: Label,
 }
 
+/// A cross-object reference, exported by `finish_relocatable`.
+struct External {
+    at: u32,
+    op: RelocatedOp,
+    symbol: u32,
+}
+
 pub struct Assembler {
     words: Vec<[u8; 4]>,
     labels: Vec<Option<u32>>,
     references: Vec<Reference>,
+    externals: Vec<External>,
 }
 
 impl Assembler {
@@ -84,6 +146,7 @@ impl Assembler {
             words: Vec::new(),
             labels: Vec::new(),
             references: Vec::new(),
+            externals: Vec::new(),
         }
     }
 
@@ -129,6 +192,19 @@ impl Assembler {
         self.words.push([0, 0, 0, 0]);
     }
 
+    /// Appends a reference to `symbol` in another object — an instruction
+    /// whose offset field stays zero until a linker's relocation fills
+    /// it. `finish_relocatable` exports one RELA entry per call, in the
+    /// order the calls were made.
+    pub fn jump_symbol(&mut self, op: RelocatedOp, symbol: Symbol) {
+        self.externals.push(External {
+            at: self.position(),
+            op,
+            symbol: symbol.index,
+        });
+        self.words.push(symbol_word(op));
+    }
+
     /// Makes a label to place later with `bind`.
     pub fn new_label(&mut self) -> Unbound {
         self.labels.push(None);
@@ -157,6 +233,7 @@ impl Assembler {
         self.words.clear();
         self.labels.clear();
         self.references.clear();
+        self.externals.clear();
     }
 
     /// Resolves every reference, or says which one it could not.
@@ -191,6 +268,29 @@ impl Assembler {
         }
         Ok(bytes)
     }
+
+    /// Resolves every internal reference like `finish` and exports every
+    /// external one as a relocation: the code keeps the zero-offset
+    /// placeholder word, and each entry carries the placeholder's byte
+    /// offset, the external's index, the type and a zero addend. Feed
+    /// `link::object_file` by naming the externals in `jump_symbol` order
+    /// and adding two to each `symbol`, since a null symbol and the
+    /// `.text` section symbol precede them in the object's table.
+    pub fn finish_relocatable(&self)
+        -> Result<(Vec<u8>, Vec<Relocation>), AssembleError>
+    {
+        let code = self.finish()?;
+        let mut relocations = Vec::new();
+        for external in &self.externals {
+            relocations.push(Relocation {
+                offset: external.at * 4,
+                symbol: external.symbol,
+                kind: relocation_kind(external.op),
+                addend: 0,
+            });
+        }
+        Ok((code, relocations))
+    }
 }
 
 /// The instruction for a reference whose label is `offset` instructions away.
@@ -220,5 +320,27 @@ fn resolve(op: RelativeOp, offset: i64) -> Option<[u8; 4]> {
         // `ADRP` takes pages, which stay in i64.
         RelativeOp::Adrp(rd) => adrp_x(rd, offset * 4096),
         RelativeOp::Literal(rt) => ldr_x_literal(rt, instructions),
+    }
+}
+
+/// The placeholder word for a relocated instruction: the full opcode and
+/// register fields of the zero-offset form, which is exactly what a
+/// linker's field applier expects to patch.
+fn symbol_word(op: RelocatedOp) -> [u8; 4] {
+    match op {
+        RelocatedOp::Branch => b_x(0).unwrap(),
+        RelocatedOp::Call => bl_x(0).unwrap(),
+        RelocatedOp::Adr(rd) => adr_x(rd, 0).unwrap(),
+        RelocatedOp::Adrp(rd) => adrp_x(rd, 0).unwrap(),
+    }
+}
+
+/// The verified relocation type for a relocated instruction shape.
+fn relocation_kind(op: RelocatedOp) -> u32 {
+    match op {
+        RelocatedOp::Branch => R_AARCH64_JUMP26,
+        RelocatedOp::Call => R_AARCH64_CALL26,
+        RelocatedOp::Adr(_) => R_AARCH64_ADR_PREL_LO21,
+        RelocatedOp::Adrp(_) => R_AARCH64_ADR_PREL_PG_HI21,
     }
 }
