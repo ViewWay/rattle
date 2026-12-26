@@ -5,6 +5,7 @@
 //! baseline: each function becomes a program, and what the baseline does
 //! not carry comes back refused by name.
 
+use codegen::Refusal;
 use driver::{Error, Session};
 use engine::Mode;
 use files::Memory;
@@ -22,6 +23,36 @@ fn open() -> Session {
         Vec::new(),
         &[],
     )
+}
+
+/// Compiles `source` for the aarch64 target and asserts that the x86
+/// wording names the refusal as `expected`, for every function it refuses.
+fn refuses_with(source: &str, expected: Refusal) {
+    let mut session = open();
+    let mut files = Memory::new();
+    files.insert(ROOT, source.as_bytes().to_vec());
+    let pool = Pool::new(1);
+    session.load(&files, ROOT, &pool).expect("it loads");
+
+    match session.object(&pool) {
+        Ok(_) => assert!(false, "the baseline should refuse this shape"),
+        Err(errors) => {
+            assert!(errors.len() >= 1, "the shape has at least one refusal");
+            'each: for error in &errors {
+                let wording = match error.error() {
+                    Error::Refused(found) => *found,
+                    other => {
+                        assert!(false, "expected a refusal, got {other:?}");
+                        return;
+                    }
+                };
+                assert_eq!(
+                    wording, expected,
+                    "the refusal is worded by its x86 name"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -74,9 +105,171 @@ pub fn half(x: f64) -> f64 {
         Err(errors) => {
             assert_eq!(errors.len(), 1);
             assert!(errors.first().is_some_and(|it| match it.error() {
-                Error::Refused(_) => true,
+                Error::Refused(Refusal::Unsupported) => true,
                 _ => false,
             }));
         }
     }
+}
+
+#[test]
+fn a_frame_over_the_local_limit_is_worded_large_frame() {
+    // Over the baseline's `MAX_LOCALS` (510): the one refusal the two
+    // backends name alike, so it keeps its x86 name.
+    let mut source = String::from("#![targets(\"aarch64-linux\")]\npub fn wide() -> u64 {\n");
+    'locals: for i in 0..600 {
+        source.push_str(&format!("    let a{i} = 7u64;\n"));
+    }
+    source.push_str("    a0");
+    'sum: for i in 1..600 {
+        source.push_str(&format!(" + a{i}"));
+    }
+    source.push_str("\n}\n");
+    refuses_with(&source, Refusal::LargeFrame);
+}
+
+#[test]
+fn nine_parameters_are_refused_as_unsupported() {
+    // The x86 generator carries any parameter count on the stack, so the
+    // baseline's eight-parameter limit has no x86 name of its own.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn nine(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64) -> u64 {
+    a
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn nine_arguments_are_refused_as_unsupported() {
+    // The callee is refused for its parameters and the caller for its
+    // call: both word as `Unsupported`.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn nine(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64) -> u64 {
+    a
+}
+pub fn caller() -> u64 {
+    nine(1, 2, 3, 4, 5, 6, 7, 8, 9)
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn a_generic_callee_is_refused_as_unsupported() {
+    // A call of a generic instantiation is a callee the baseline cannot
+    // name; the x86 route specializes it, so it words as `Unsupported`.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn pass<T>(x: T) -> T {
+    x
+}
+pub fn caller(x: u64) -> u64 {
+    pass(x)
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn an_indirect_callee_is_refused_as_unsupported() {
+    // A call through a function pointer is refused, whichever refusal of
+    // the pointer's type or of the indirect call comes first.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn caller(f: fn(u64) -> u64, x: u64) -> u64 {
+    f(x)
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn a_128_bit_type_is_refused_as_unsupported() {
+    // Alongside the float fixture: the baseline carries no type wider
+    // than 64 bits.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn big(x: u128) -> u128 {
+    x
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn arithmetic_narrower_than_64_bits_is_refused_as_unsupported() {
+    // The 64-bit slots do not wrap `u32` arithmetic to its width.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn narrow(x: u32, y: u32) -> u32 {
+    x + y
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn a_truncating_cast_is_refused_as_unsupported() {
+    // Only widening casts are in the baseline's subset.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn cut(x: u64) -> u32 {
+    x as u32
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn a_conditional_is_refused_as_unsupported() {
+    // An `if` is a `Cond` statement, which the mirror does not carry.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn pick(x: u64, y: u64) -> u64 {
+    if x > y {
+        x
+    } else {
+        y
+    }
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn a_constructed_value_is_refused_as_unsupported() {
+    // A tuple is an `Rvalue::Construct`, which needs the layout the
+    // baseline does not carry.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn pair(x: u64) -> (u64, u64) {
+    (x, x + 1)
+}
+",
+        Refusal::Unsupported,
+    );
+}
+
+#[test]
+fn a_saturating_multiply_is_refused_as_unsupported() {
+    // A saturating mode is outside the mirror's arithmetic.
+    refuses_with(
+        "#![targets(\"aarch64-linux\")]
+pub fn safe(x: u64, y: u64) -> u64 {
+    x.saturating_mul(y)
+}
+",
+        Refusal::Unsupported,
+    );
 }
