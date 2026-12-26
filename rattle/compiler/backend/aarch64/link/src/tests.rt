@@ -1041,4 +1041,12 @@ fn applies_the_addressing_trio() {
         &[(0x0, 0x1_0000_42C0, 0)],
     );
     assert_eq!(out[0..4], [0x09, 0x0B, 0x40, 0x39]);
+    // JUMP26 is the call's B form: same field, an unlinked base word.
+    let b = [0x00u8, 0x00, 0x00, 0x14];
+    let out = apply_call26(
+        b.to_vec(),
+        0x1_0000_0000,
+        &[(0x100, 0x1_0000_035C, 0)],
+    );
+    assert_eq!(out[0x100..0x104], [0x97, 0x00, 0x00, 0x14]);
 }
