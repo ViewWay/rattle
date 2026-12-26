@@ -1014,6 +1014,38 @@ pub fn apply_call26(
     code
 }
 
+/// Applies one relocation by its type constant — the vocabulary the
+/// object file emits and the four field appliers patch, dispatched in
+/// one place. `target` is the symbol's runtime address.
+pub fn apply_relocation(
+    code: Vec<u8>,
+    image_base: u64,
+    offset: u32,
+    kind: u32,
+    target: u64,
+    addend: i64,
+) -> Vec<u8> {
+    match kind {
+        R_AARCH64_ADR_PREL_PG_HI21 => {
+            apply_adrp_prel_pg_hi21(code, image_base, &[(offset, target, addend)])
+        }
+        R_AARCH64_ADD_ABS_LO12_NC | R_AARCH64_LDST8_ABS_LO12_NC => {
+            apply_add_abs_lo12_nc(code, &[(offset, target, addend)])
+        }
+        R_AARCH64_CALL26 | R_AARCH64_JUMP26 => {
+            apply_call26(code, image_base, &[(offset, target, addend)])
+        }
+        R_AARCH64_ABS64 => {
+            let mut one = code;
+            let word = (target as i64 + addend) as u64;
+            let at = offset as usize;
+            one[at..at + 8].copy_from_slice(&word.to_le_bytes());
+            one
+        }
+        _ => code,
+    }
+}
+
 pub fn object_file(code: &[u8], externals: &[&[u8]], relocations: &[(u32, u32, u32, i64)]) -> Vec<u8> {
     let shstrtab = b"\x00.text\x00.rela.text\x00.symtab\x00.strtab\x00.shstrtab\x00";
     let mut strtab = b"\x00".to_vec();
