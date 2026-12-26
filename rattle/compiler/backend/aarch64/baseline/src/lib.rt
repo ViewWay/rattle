@@ -543,11 +543,13 @@ impl Pass {
                 match op {
                     CheckedOp::Add => {
                         self.word(adds_x(x9, x9, x10));
-                        self.word(b_cond(1, COND_VC)); // no overflow: skip the trap
+                        // A branch's offset counts from its own address: the
+                        // trap is one instruction on, the result two.
+                        self.word(b_cond(2, COND_VC)); // VC: no overflow, past the trap
                     }
                     CheckedOp::Sub => {
                         self.word(subs_x(x9, x9, x10));
-                        self.word(b_cond(1, COND_VC));
+                        self.word(b_cond(2, COND_VC)); // VC: no underflow, past the trap
                     }
                     CheckedOp::Mul => {
                         self.word(smulh_x(11, x9, x10));
@@ -555,21 +557,24 @@ impl Pass {
                         self.word(asr_x(13, 12, 63));
                         let compare = 0xEB00_001F | ((13u32) << 16) | ((11u32) << 5);
                         self.word(Some(compare.to_le_bytes())); // CMP X11, X13
-                        self.word(b_cond(1, 0)); // EQ: the high half is the sign extension
+                        // EQ: the high half is the sign extension, so no
+                        // overflow; the MOV of the result is two on.
+                        self.word(b_cond(2, 0));
                     }
                     CheckedOp::Div => {
                         // SDIV never traps: a zero divisor returns 0 and
                         // MIN / -1 returns MIN, so both are tested first.
-                        // X9 is the divisor and X10 the dividend here.
+                        // X9 is the divisor and X10 the dividend here; the
+                        // BRK is eight instructions after the first CMP.
                         let zero = 0xF100_013Fu32; // CMP X9, #0
                         self.word(Some(zero.to_le_bytes()));
-                        self.word(b_cond(9, 0)); // EQ: the divisor is zero
+                        self.word(b_cond(8, 0)); // EQ: the divisor is zero, to the trap
                         let minus_one = 0xB100_053Fu32; // CMN X9, #1
                         self.word(Some(minus_one.to_le_bytes()));
-                        self.word(b_cond(3, 1)); // NE: an ordinary divisor
+                        self.word(b_cond(4, 1)); // NE: an ordinary divisor, to the SDIV
                         let negate = 0xEB0A_03ECu32; // NEG$ X12, X10: V iff X10 is MIN
                         self.word(Some(negate.to_le_bytes()));
-                        self.word(b_cond(5, COND_VS)); // VS: MIN / -1 overflows
+                        self.word(b_cond(4, COND_VS)); // VS: MIN / -1 overflows, to the trap
                         self.word(mov_x(x9, 12)); // -dividend, the true quotient
                         self.word(sdiv_x(x9, x10, x9)); // the ordinary quotient
                         self.word(b_x(2)); // the quotient is in X9; skip the trap
@@ -658,12 +663,12 @@ impl Pass {
                 self.compare();
                 // CSET is CSINC Xd, XZR, XZR with the condition inverted.
                 let inverted = match op {
-                    BinaryOp::Eq => 1,
-                    BinaryOp::Ne => 0,
-                    BinaryOp::Lt => 10,
-                    BinaryOp::Le => 12,
-                    BinaryOp::Gt => 11,
-                    BinaryOp::Ge => 9,
+                    BinaryOp::Eq => 1, // NE
+                    BinaryOp::Ne => 0, // EQ
+                    BinaryOp::Lt => 10, // GE
+                    BinaryOp::Le => 12, // GT
+                    BinaryOp::Gt => 13, // LE
+                    BinaryOp::Ge => 11, // LT
                     _ => panic!("not a comparison"),
                 };
                 self.word(csinc_x(x9, 31, 31, inverted));
