@@ -2,7 +2,8 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     CPU_TYPE_ARM64, ELF_HEADER_BYTES,
     EM_AARCH64, LOAD_ADDRESS, MACHO_PAGE,
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
-    TRAMPOLINE_BYTES, code_offset, entry_address, executable,
+    PT_TLS, PF_READ, SHF_TLS, SHF_WRITE, SHT_NOBITS,
+    TRAMPOLINE_BYTES, TLS_TCB_GAP, align_up, code_offset, entry_address, executable,
     forty_two, linux_program_executable, linux_trampoline, macho_code_offset,
     macos_hello_proven_executable, macho_executable_proven, macho_executable_proven_with_data,
     macos_forty_two_proven_executable, object_file,
@@ -10,6 +11,7 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     R_AARCH64_ADR_PREL_LO21, R_AARCH64_ADR_PREL_PG_HI21, R_AARCH64_ADR_PREL_PG_HI21_NC,
     R_AARCH64_CALL26, R_AARCH64_JUMP26, R_AARCH64_LDST16_ABS_LO12_NC,
     R_AARCH64_LDST32_ABS_LO12_NC, R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_MOVW_UABS_G0,
+    R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, R_AARCH64_TLSLE_MOVW_TPREL_G0,
     apply_add_abs_lo12_nc, apply_adr_prel_lo21, apply_adrp_prel_pg_hi21,
     apply_call26,
     apply_ldst_abs_lo12_nc, apply_relocation,
@@ -1124,15 +1126,23 @@ fn links_two_objects_and_patches_the_forward_call() {
     let base = LOAD_ADDRESS + code_offset() as u64;
     let a = LinkObject {
         text: bytes(&[[0x00, 0x00, 0x00, 0x94]]),
-        defines: Vec::from([(b"main".to_vec(), 0u32)]),
+        defines: Vec::from([(b"main".to_vec(), 0u32, false)]),
         externals: Vec::from([b"helper".to_vec()]),
         relocations: Vec::from([(0u32, 0u32, R_AARCH64_CALL26, 0i64)]),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
     };
     let b = LinkObject {
         text: bytes(&[[0x1f, 0x20, 0x03, 0xd5], [0x1f, 0x20, 0x03, 0xd5]]),
-        defines: Vec::from([(b"helper".to_vec(), 4u32)]),
+        defines: Vec::from([(b"helper".to_vec(), 4u32, false)]),
         externals: Vec::new(),
         relocations: Vec::new(),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
     };
     let file = match link_objects(&[a, b], base) {
         Ok(file) => file,
@@ -1156,18 +1166,26 @@ fn links_backward_call_and_adr_across_objects() {
     let base = LOAD_ADDRESS + code_offset() as u64;
     let first = LinkObject {
         text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
-        defines: Vec::from([(b"later".to_vec(), 0u32)]),
+        defines: Vec::from([(b"later".to_vec(), 0u32, false)]),
         externals: Vec::new(),
         relocations: Vec::new(),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
     };
     let second = LinkObject {
         text: bytes(&[[0x00, 0x00, 0x00, 0x10], [0x00, 0x00, 0x00, 0x94]]),
-        defines: Vec::from([(b"entry".to_vec(), 0u32)]),
+        defines: Vec::from([(b"entry".to_vec(), 0u32, false)]),
         externals: Vec::from([b"later".to_vec()]),
         relocations: Vec::from([
             (0u32, 0u32, R_AARCH64_ADR_PREL_LO21, 0i64),
             (4u32, 0u32, R_AARCH64_CALL26, 0i64),
         ]),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
     };
     let file = match link_objects(&[first, second], base) {
         Ok(file) => file,
@@ -1186,9 +1204,13 @@ fn refuses_unresolved_and_duplicate_symbols() {
     let base = LOAD_ADDRESS + code_offset() as u64;
     let ghost = LinkObject {
         text: bytes(&[[0x00, 0x00, 0x00, 0x94]]),
-        defines: Vec::from([(b"main".to_vec(), 0u32)]),
+        defines: Vec::from([(b"main".to_vec(), 0u32, false)]),
         externals: Vec::from([b"ghost".to_vec()]),
         relocations: Vec::from([(0u32, 0u32, R_AARCH64_CALL26, 0i64)]),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
     };
     match link_objects(&[ghost], base) {
         Err(LinkError::Unresolved { object, symbol }) => {
@@ -1199,15 +1221,23 @@ fn refuses_unresolved_and_duplicate_symbols() {
     }
     let one = LinkObject {
         text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
-        defines: Vec::from([(b"dup".to_vec(), 0u32)]),
+        defines: Vec::from([(b"dup".to_vec(), 0u32, false)]),
         externals: Vec::new(),
         relocations: Vec::new(),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
     };
     let two = LinkObject {
         text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
-        defines: Vec::from([(b"dup".to_vec(), 0u32)]),
+        defines: Vec::from([(b"dup".to_vec(), 0u32, false)]),
         externals: Vec::new(),
         relocations: Vec::new(),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
     };
     match link_objects(&[one, two], base) {
         Err(LinkError::Duplicate { object, name }) => {
@@ -1239,4 +1269,245 @@ fn dispatches_the_word_types() {
         code.clone(), 0x1_0000_0000, 0, R_AARCH64_PREL64, 0x1_0000_0078, 0,
     );
     assert_eq!(out[0..8], (0x78u64).to_le_bytes());
+}
+
+fn word16(file: &[u8], at: usize) -> u16 {
+    (file[at] as u16) | ((file[at + 1] as u16) << 8)
+}
+
+fn word32(file: &[u8], at: usize) -> u32 {
+    (file[at] as u32) | ((file[at + 1] as u32) << 8)
+        | ((file[at + 2] as u32) << 16) | ((file[at + 3] as u32) << 24)
+}
+
+fn word64(file: &[u8], at: usize) -> u64 {
+    let mut value = 0u64;
+    for index in 0..8 {
+        value |= (file[at + index] as u64) << (8 * index);
+    }
+    value
+}
+
+#[test]
+fn merges_bss_into_a_nobits_segment() {
+    // Two objects each carry bss: 8 and 12 bytes, the second defining
+    // `tail` at offset 8. The merged segment is 20 bytes on the next
+    // page after the code, a read-and-write `PT_LOAD` with zero file
+    // bytes and a `SHT_NOBITS` section header, and `tail`'s merged
+    // address 0x20008 lands in B's ADD imm12 (llvm-readobj reads the
+    // product back as NOBITS, filesz 0, memsz 20).
+    let base = LOAD_ADDRESS + code_offset() as u64;
+    let a = LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"main".to_vec(), 0u32, false)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+        bss: 8,
+        bss_defines: Vec::from([(b"counter".to_vec(), 0u32)]),
+        tls: 0,
+        tls_defines: Vec::new(),
+    };
+    let b = LinkObject {
+        text: bytes(&[[0x00, 0x00, 0x00, 0x91]]),
+        defines: Vec::from([(b"later".to_vec(), 0u32, false)]),
+        externals: Vec::from([b"tail".to_vec()]),
+        relocations: Vec::from([(0u32, 0u32, R_AARCH64_ADD_ABS_LO12_NC, 0i64)]),
+        bss: 12,
+        bss_defines: Vec::from([(b"tail".to_vec(), 8u32)]),
+        tls: 0,
+        tls_defines: Vec::new(),
+    };
+    let file = match link_objects(&[a, b], base) {
+        Ok(file) => file,
+        Err(_) => panic!("two bss objects link"),
+    };
+    // The page split: code ends at 0x100B8, bss starts at 0x20000.
+    assert_eq!(align_up(0x100B8, 0x10000), 0x20000);
+    assert_eq!(file.len(), 462);
+    assert_eq!(&file[0..4], &[0x7F, b'E', b'L', b'F'][..]);
+    // Two program headers, four sections, string table last.
+    assert_eq!(word16(&file, 56), 2); // e_phnum
+    assert_eq!(word16(&file, 60), 4); // e_shnum
+    assert_eq!(word16(&file, 62), 3); // e_shstrndx
+    assert_eq!(word64(&file, 40), 184); // e_shoff
+    // The bss program header: read-and-write, zero file bytes.
+    assert_eq!(word32(&file, 120), 1); // p_type: PT_LOAD
+    assert_eq!(word32(&file, 124), 6); // p_flags: PF_READ_WRITE
+    assert_eq!(word64(&file, 128), 0x10000); // p_offset
+    assert_eq!(word64(&file, 136), 0x20000); // p_vaddr
+    assert_eq!(word64(&file, 152), 0); // p_filesz
+    assert_eq!(word64(&file, 160), 20); // p_memsz: 8 + 12
+    // The `.bss` section header: SHT_NOBITS over the same range.
+    assert_eq!(word32(&file, 316), SHT_NOBITS);
+    assert_eq!(word64(&file, 320), SHF_ALLOC | SHF_WRITE);
+    assert_eq!(word64(&file, 328), 0x20000);
+    assert_eq!(word64(&file, 344), 20);
+    // `tail` at 0x20008: B's ADD imm12 carries the low twelve bits, 8.
+    assert_eq!(&file[180..184], &[0x00, 0x20, 0x00, 0x91][..]);
+}
+
+#[test]
+fn prefers_strong_definitions_over_weak() {
+    // Strong shadows weak: the caller's BL reaches the strong `hook`
+    // at 0x1007C — imm26 = -1 — not the weak one at 0x10078. All-weak
+    // keeps the first. Two strong definitions of one name stay a
+    // Duplicate error.
+    let base = LOAD_ADDRESS + code_offset() as u64;
+    let file = match link_objects(&[weak_hook(), strong_hook(),
+        plain_caller()], base) {
+        Ok(file) => file,
+        Err(_) => panic!("strong over weak links"),
+    };
+    // The call at 0x10080 reaching the strong 0x1007C: imm26 = -1.
+    assert_eq!(&file[128..132], &[0xff, 0xff, 0xff, 0x97][..]);
+    // All-weak: two weak definitions keep the first, at 0x10078.
+    let file = match link_objects(&[weak_hook(), second_weak_hook(),
+        plain_caller()], base) {
+        Ok(file) => file,
+        Err(_) => panic!("all-weak links to the first"),
+    };
+    // The call reaching 0x10078: imm26 = -2.
+    assert_eq!(&file[128..132], &[0xfe, 0xff, 0xff, 0x97][..]);
+    // Two strong definitions refuse.
+    match link_objects(&[strong_hook(), another_strong_hook()], base) {
+        Err(LinkError::Duplicate { object, name }) => {
+            assert_eq!(object, 1);
+            assert_eq!(name, 0);
+        }
+        _ => panic!("two strong hooks refuse"),
+    }
+}
+
+/// A weak definition of `hook` at offset 0.
+fn weak_hook() -> LinkObject {
+    LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"hook".to_vec(), 0u32, true)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
+    }
+}
+
+/// A second weak definition of `hook`, for the all-weak case.
+fn second_weak_hook() -> LinkObject {
+    weak_hook()
+}
+
+/// A strong definition of `hook` at offset 4.
+fn strong_hook() -> LinkObject {
+    LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"hook".to_vec(), 4u32, false)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
+    }
+}
+
+/// A second strong definition of `hook`, for the duplicate case.
+fn another_strong_hook() -> LinkObject {
+    LinkObject {
+        text: bytes(&[[0x1f, 0x20, 0x03, 0xd5]]),
+        defines: Vec::from([(b"hook".to_vec(), 0u32, false)]),
+        externals: Vec::new(),
+        relocations: Vec::new(),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
+    }
+}
+
+/// A caller of `hook` for the weak-resolution tests.
+fn plain_caller() -> LinkObject {
+    LinkObject {
+        text: bytes(&[[0x00, 0x00, 0x00, 0x94]]),
+        defines: Vec::from([(b"main".to_vec(), 0u32, false)]),
+        externals: Vec::from([b"hook".to_vec()]),
+        relocations: Vec::from([(0u32, 0u32, R_AARCH64_CALL26, 0i64)]),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
+    }
+}
+
+#[test]
+fn classifies_tls_symbols_and_patches_tprel() {
+    // One object carries a 16-byte TLS block with `counter` at offset
+    // 8. Its merged address is 0x20008, and the local-exec TPREL
+    // offset adds the sixteen TCB bytes ahead of the block: 24. The
+    // ADD's imm12 takes those low bits (llvm-mc pins 551 for
+    // `:tprel_lo12_nc:` and decodes the patched word as
+    // `add x0, x0, #24`), the product declares the block with a
+    // `PT_TLS` program header and a `SHF_TLS` `SHT_NOBITS` section,
+    // and a TLS relocation naming a text symbol refuses.
+    let base = LOAD_ADDRESS + code_offset() as u64;
+    let tls_object = LinkObject {
+        text: bytes(&[[0x00, 0x00, 0x00, 0x91]]),
+        defines: Vec::from([(b"main".to_vec(), 0u32, false)]),
+        externals: Vec::from([b"counter".to_vec()]),
+        relocations: Vec::from([(0u32, 0u32,
+            R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, 0i64)]),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 16,
+        tls_defines: Vec::from([(b"counter".to_vec(), 8u32)]),
+    };
+    let file = match link_objects(&[tls_object], base) {
+        Ok(file) => file,
+        Err(_) => panic!("a tls object links"),
+    };
+    assert_eq!(file.len(), 460);
+    assert_eq!(word16(&file, 56), 2); // e_phnum: code and TLS
+    // The TLS program header.
+    assert_eq!(word32(&file, 120), PT_TLS);
+    assert_eq!(word32(&file, 124), PF_READ);
+    assert_eq!(word64(&file, 136), 0x20000);
+    assert_eq!(word64(&file, 152), 0);
+    assert_eq!(word64(&file, 160), 16);
+    assert_eq!(word64(&file, 168), 16); // p_align
+    // The `.tdata` section: NOBITS with SHF_TLS.
+    assert_eq!(word32(&file, 312), SHT_NOBITS);
+    assert_eq!(word64(&file, 316), SHF_ALLOC | SHF_WRITE | SHF_TLS);
+    assert_eq!(word64(&file, 324), 0x20000);
+    assert_eq!(word64(&file, 340), 16);
+    // TPREL 24 in the ADD imm12: the block offset 8 plus the sixteen
+    // TCB bytes ahead of it, giving 0x91006000.
+    assert_eq!(TLS_TCB_GAP + 8, 24);
+    assert_eq!(&file[176..180], &[0x00, 0x60, 0x00, 0x91][..]);
+    // The dispatcher's MOVZ form: the imm16 field takes the offset's
+    // low sixteen bits.
+    let code = vec![0u8; 4];
+    let out = apply_relocation(
+        code, 0x1_0000_0000, 0, R_AARCH64_TLSLE_MOVW_TPREL_G0,
+        0x1234_0005, 0,
+    );
+    assert_eq!(out[0..4], [0xa0, 0x00, 0x00, 0x00]);
+    // A TLS relocation naming a text symbol refuses.
+    let plain = LinkObject {
+        text: bytes(&[[0x00, 0x00, 0x00, 0x91]]),
+        defines: Vec::from([(b"main".to_vec(), 0u32, false)]),
+        externals: Vec::from([b"plain".to_vec()]),
+        relocations: Vec::from([(0u32, 0u32,
+            R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, 0i64)]),
+        bss: 0,
+        bss_defines: Vec::new(),
+        tls: 0,
+        tls_defines: Vec::new(),
+    };
+    match link_objects(&[plain], base) {
+        Err(LinkError::Unresolved { object, symbol }) => {
+            assert_eq!(object, 0);
+            assert_eq!(symbol, 0);
+        }
+        _ => panic!("a tls relocation on a text symbol refuses"),
+    }
 }

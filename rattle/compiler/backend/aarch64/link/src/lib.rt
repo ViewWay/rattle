@@ -344,6 +344,42 @@ pub const SHF_ALLOC_EXECUTE: u64 = 0x6;
 /// `SHF_ALLOC`: the data section's flags.
 pub const SHF_ALLOC: u64 = 0x2;
 
+/// `SHF_WRITE`: a writable section's flag.
+pub const SHF_WRITE: u64 = 0x1;
+
+/// `SHF_TLS`: a thread-local section's flag.
+pub const SHF_TLS: u64 = 0x400;
+
+/// `SHT_NOBITS`: a section that occupies no file bytes, such as `.bss`.
+pub const SHT_NOBITS: u32 = 8;
+
+/// `PT_TLS`: the program header that declares the TLS block.
+pub const PT_TLS: u32 = 7;
+
+/// `PF_R`: a read-only segment's permission.
+pub const PF_READ: u32 = 4;
+
+/// The next multiple of `to` at or above `value`.
+pub fn align_up(value: u64, to: u64) -> u64 {
+    (value + to - 1) / to * to
+}
+
+/// One ELF64 section header's 64 bytes.
+fn push_section_header(out: &mut Vec<u8>, name: u32, kind: u32, flags: u64,
+                       addr: u64, offset: u64, size: u64, link: u32, info: u32,
+                       align: u64, entsize: u64) {
+    push_u32(out, name);
+    push_u32(out, kind);
+    push_u64(out, flags);
+    push_u64(out, addr);
+    push_u64(out, offset);
+    push_u64(out, size);
+    push_u32(out, link);
+    push_u32(out, info);
+    push_u64(out, align);
+    push_u64(out, entsize);
+}
+
 /// A static ELF64 that keeps the single load segment of `executable`
 /// and adds the section header table: `.text` over the code, `.data`
 /// over the bytes of `data`, and the section-name string table. The
@@ -430,6 +466,150 @@ pub fn executable_with_sections(code: &[u8], data: &[u8]) -> Vec<u8> {
 /// The bytes of `code` placed after the headers of an `executable` built from it.
 pub fn code_offset() -> usize {
     ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES
+}
+
+/// A static ELF64 like `executable`, with the optional zero-initialised
+/// segments beside the code: the bss rides on the next page boundary
+/// after the code as a read-and-write `PT_LOAD` whose file size is zero
+/// (nothing to load — the kernel fills the pages with zeros), and the
+/// TLS block sits on the next page after that, declared by a `PT_TLS`
+/// program header and a `.tdata` section carrying `SHF_TLS`. The
+/// section header table names `.text`, the extra `SHT_NOBITS` sections
+/// and the string table, and either extra segment may be empty; with
+/// both empty the file is the plain `executable` layout byte for byte.
+pub fn executable_with_bss_tls(code: &[u8], bss: usize, tls: usize) -> Vec<u8> {
+    let page = 0x10000u64;
+    let with_bss = bss > 0;
+    let with_tls = tls > 0;
+    let mut phnum = 1usize;
+    if with_bss {
+        phnum += 1;
+    }
+    if with_tls {
+        phnum += 1;
+    }
+    let headers = (ELF_HEADER_BYTES + PROGRAM_HEADER_BYTES * phnum) as u64;
+    let bss_vaddr = align_up(LOAD_ADDRESS + headers + code.len() as u64, page);
+    let tls_vaddr = align_up(bss_vaddr + bss as u64, page);
+    let bss_offset = bss_vaddr - LOAD_ADDRESS;
+    let tls_offset = tls_vaddr - LOAD_ADDRESS;
+    // The section-name table grows with the segments present.
+    let mut names = Vec::new();
+    names.push(0);
+    let text_name = 1u32;
+    for byte in b".text" {
+        names.push(*byte);
+    }
+    names.push(0);
+    let mut bss_name = 0u32;
+    let mut tls_name = 0u32;
+    if with_bss {
+        bss_name = names.len() as u32;
+        for byte in b".bss" {
+            names.push(*byte);
+        }
+        names.push(0);
+    }
+    if with_tls {
+        tls_name = names.len() as u32;
+        for byte in b".tdata" {
+            names.push(*byte);
+        }
+        names.push(0);
+    }
+    let shstr_name = names.len() as u32;
+    for byte in b".shstrtab" {
+        names.push(*byte);
+    }
+    names.push(0);
+    let mut shnum = 3u16; // null, .text, .shstrtab
+    if with_bss {
+        shnum += 1;
+    }
+    if with_tls {
+        shnum += 1;
+    }
+    let shoff = headers + code.len() as u64;
+    let shentsize = 64u64;
+    let strtab_offset = shoff + shnum as u64 * shentsize;
+    let mut out = Vec::new();
+    out.push(0x7F);
+    out.push(b'E');
+    out.push(b'L');
+    out.push(b'F');
+    out.push(2);
+    out.push(1);
+    out.push(1);
+    out.push(0);
+    out.push(0);
+    for _ in 0..7 {
+        out.push(0);
+    }
+    push_u16(&mut out, 2);
+    push_u16(&mut out, EM_AARCH64);
+    push_u32(&mut out, 1);
+    push_u64(&mut out, LOAD_ADDRESS + headers); // e_entry: the first code byte
+    push_u64(&mut out, ELF_HEADER_BYTES as u64);
+    push_u64(&mut out, shoff);
+    push_u32(&mut out, 0);
+    push_u16(&mut out, ELF_HEADER_BYTES as u16);
+    push_u16(&mut out, PROGRAM_HEADER_BYTES as u16);
+    push_u16(&mut out, phnum as u16);
+    push_u16(&mut out, shentsize as u16);
+    push_u16(&mut out, shnum);
+    push_u16(&mut out, (shnum - 1) as u16); // e_shstrndx
+    // The code segment: the headers and the code, read and execute.
+    push_u32(&mut out, PT_LOAD);
+    push_u32(&mut out, PF_READ_EXECUTE);
+    push_u64(&mut out, 0);
+    push_u64(&mut out, LOAD_ADDRESS);
+    push_u64(&mut out, LOAD_ADDRESS);
+    push_u64(&mut out, headers + code.len() as u64);
+    push_u64(&mut out, headers + code.len() as u64);
+    push_u64(&mut out, page);
+    if with_bss {
+        // The bss segment: zero file bytes, memory-only pages.
+        push_u32(&mut out, PT_LOAD);
+        push_u32(&mut out, PF_READ_WRITE);
+        push_u64(&mut out, bss_offset);
+        push_u64(&mut out, bss_vaddr);
+        push_u64(&mut out, bss_vaddr);
+        push_u64(&mut out, 0); // p_filesz: nothing in the file
+        push_u64(&mut out, bss as u64);
+        push_u64(&mut out, page);
+    }
+    if with_tls {
+        // The TLS declaration: the block the thread pointer bases on.
+        push_u32(&mut out, PT_TLS);
+        push_u32(&mut out, PF_READ);
+        push_u64(&mut out, tls_offset);
+        push_u64(&mut out, tls_vaddr);
+        push_u64(&mut out, tls_vaddr);
+        push_u64(&mut out, 0);
+        push_u64(&mut out, tls as u64);
+        push_u64(&mut out, 16); // p_align
+    }
+    for byte in code {
+        out.push(*byte);
+    }
+    push_section_header(&mut out, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    push_section_header(&mut out, text_name, SHT_PROGBITS, SHF_ALLOC_EXECUTE,
+        LOAD_ADDRESS + headers, headers, code.len() as u64, 0, 0, 4, 0);
+    if with_bss {
+        push_section_header(&mut out, bss_name, SHT_NOBITS, SHF_ALLOC | SHF_WRITE,
+            bss_vaddr, bss_offset, bss as u64, 0, 0, 16, 0);
+    }
+    if with_tls {
+        push_section_header(&mut out, tls_name, SHT_NOBITS,
+            SHF_ALLOC | SHF_WRITE | SHF_TLS, tls_vaddr, tls_offset, tls as u64,
+            0, 0, 16, 0);
+    }
+    push_section_header(&mut out, shstr_name, SHT_STRTAB, 0, 0,
+        strtab_offset, names.len() as u64, 0, 0, 1, 0);
+    for byte in &names {
+        out.push(*byte);
+    }
+    out
 }
 
 fn push_u16(out: &mut Vec<u8>, value: u16) {
@@ -935,6 +1115,24 @@ pub const R_AARCH64_LDST16_ABS_LO12_NC: u32 = 284;
 
 pub const R_AARCH64_LDST32_ABS_LO12_NC: u32 = 285;
 
+/// `R_AARCH64_TLSLE_ADD_TPREL_LO12_NC`: the ADD's imm12 becomes the
+/// low twelve bits of the symbol's local-exec `TPREL` offset — the
+/// distance from the thread pointer, whose low end the AArch64 TLS
+/// Variants ABI fixes at sixteen bytes of TCB ahead of the block.
+/// llvm-mc emits 551 for `add x0, x0, :tprel_lo12_nc:var` (verified by
+/// reading the RELA word back).
+pub const R_AARCH64_TLSLE_ADD_TPREL_LO12_NC: u32 = 551;
+
+/// `R_AARCH64_TLSLE_MOVW_TPREL_G0`: the MOVZ's imm16 becomes bits
+/// 15:0 of the symbol's `TPREL` offset. llvm-mc emits 547 for
+/// `movz w2, #:tprel_g0:var` (verified by reading the RELA word back).
+pub const R_AARCH64_TLSLE_MOVW_TPREL_G0: u32 = 547;
+
+/// The bytes the AArch64 TCB occupies ahead of the TLS block: a
+/// local-exec `TPREL` offset is the block offset plus these sixteen,
+/// the convention `TPIDR_EL0`-based Linux code follows.
+pub const TLS_TCB_GAP: u64 = 16;
+
 /// `R_AARCH64_ADR_PREL_PG_HI21`: the ADRP's imm21 becomes the
 /// page-distance between the instruction and the target — the page of
 /// the value's address relative to the page of the instruction's own.
@@ -1122,6 +1320,22 @@ pub fn apply_relocation(
                 - (image_base as i64 + offset as i64)) as u64;
             let at = offset as usize;
             one[at..at + 8].copy_from_slice(&word.to_le_bytes());
+            one
+        }
+        R_AARCH64_TLSLE_ADD_TPREL_LO12_NC => {
+            // `target` is the resolved TPREL offset: same imm12 field
+            // as the ordinary ADD form, over that offset.
+            apply_add_abs_lo12_nc(code, &[(offset, target, addend)])
+        }
+        R_AARCH64_TLSLE_MOVW_TPREL_G0 => {
+            let mut one = code;
+            let at = offset as usize;
+            let mut word = u32::from_le_bytes(
+                [one[at], one[at + 1], one[at + 2], one[at + 3]],
+            );
+            word &= !(0xFFFF << 5);
+            word |= ((target as i64 + addend) as u16 as u32) << 5;
+            one[at..at + 4].copy_from_slice(&word.to_le_bytes());
             one
         }
         _ => code,
@@ -2017,17 +2231,32 @@ pub fn macho_executable_proven_with_data(code: &[u8], data: &[u8]) -> Vec<u8> {
 /// the placeholder word left in the text for the applier to patch.
 pub struct LinkObject {
     pub text: Vec<u8>,
-    pub defines: Vec<(Vec<u8>, u32)>,
+    /// `(name, offset in text, weak)`: a `true` flag makes the
+    /// definition yield to a strong one of the same name.
+    pub defines: Vec<(Vec<u8>, u32, bool)>,
     pub externals: Vec<Vec<u8>>,
     pub relocations: Vec<(u32, u32, u32, i64)>,
+    /// This object's zero-initialised bytes, appended to the merged
+    /// `.bss` segment; nothing occupies file space.
+    pub bss: usize,
+    /// `(name, offset in bss)`: symbols addressed inside the object's
+    /// own bss slice, strong only.
+    pub bss_defines: Vec<(Vec<u8>, u32)>,
+    /// This object's thread-local bytes, appended to the merged block.
+    pub tls: usize,
+    /// `(name, offset in tls)`: symbols addressed inside the object's
+    /// own TLS slice, strong only.
+    pub tls_defines: Vec<(Vec<u8>, u32)>,
 }
 
 /// Why `link_objects` refused: nothing invented stands in for a symbol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkError {
-    /// `object`'s relocation `symbol` names a symbol no object defines.
+    /// `object`'s relocation `symbol` names a symbol no object defines,
+    /// or a TLS relocation names a symbol no object defines in TLS.
     Unresolved { object: usize, symbol: usize },
-    /// `object` defines `name`, which an earlier object defined too.
+    /// `object` defines `name` strongly, which an earlier object
+    /// defined strongly too.
     Duplicate { object: usize, name: usize },
 }
 
@@ -2044,6 +2273,38 @@ fn same_name(a: &[u8], b: &[u8]) -> bool {
     true
 }
 
+/// Resolves a name in the merged table: a strong definition beats a
+/// weak one wherever the two stand, and all-weak keeps the first. The
+/// second field says whether the winner lives in the TLS block.
+fn resolve_symbol(table: &[(Vec<u8>, u64, bool, bool)], wanted: &[u8])
+                  -> Option<(u64, bool)> {
+    let mut weak: Option<(u64, bool)> = None;
+    for known in table {
+        if same_name(&known.0, wanted) {
+            if !known.2 {
+                return Some((known.1, known.3));
+            }
+            match weak {
+                None => weak = Some((known.1, known.3)),
+                Some(_) => {}
+            }
+        }
+    }
+    weak
+}
+
+/// Refuses a strong definition of a name the table already holds
+/// strongly: a weak definition never blocks anything.
+fn refuse_duplicate(table: &[(Vec<u8>, u64, bool, bool)], name: &[u8],
+                    object: usize, slot: usize) -> Result<(), LinkError> {
+    for known in table {
+        if !known.2 && same_name(&known.0, name) {
+            return Err(LinkError::Duplicate { object, name: slot });
+        }
+    }
+    Ok(())
+}
+
 /// Links several caller-built objects into one static ELF64 executable:
 /// the texts concatenate in the order given — the first object's first
 /// byte becoming the entry point — every object's symbols join one
@@ -2052,11 +2313,24 @@ fn same_name(a: &[u8], b: &[u8]) -> bool {
 /// real address, so a cross-object `BL`, `B` or `ADR` carries the
 /// distance the merge actually produced, not the one inside its own
 /// object. A relocation naming a symbol no object defines, or a name
-/// two objects define, is an error: `link_objects` never invents a
-/// default. Each relocation's `offset` must sit inside its object's
-/// text and leave room for the kind's field. The image base the caller
-/// passes is where the merged text begins in memory, for a product of
-/// `executable` that is `LOAD_ADDRESS + code_offset()`.
+/// two objects define strongly, is an error: `link_objects` never
+/// invents a default. A weak definition yields to a strong one of the
+/// same name — strong over weak takes the strong, all-weak keeps the
+/// first — and relocation resolution follows the same rule. Each
+/// relocation's `offset` must sit inside its object's text and leave
+/// room for the kind's field.
+///
+/// The optional zero-initialised segments merge the same way: each
+/// object's `bss` bytes append to one segment placed on the next page
+/// after the code, its `tls` bytes to one block on the next page after
+/// that, their `bss_defines` and `tls_defines` addressing into each
+/// object's own slice. A TLS relocation
+/// (`R_AARCH64_TLSLE_ADD_TPREL_LO12_NC` or
+/// `R_AARCH64_TLSLE_MOVW_TPREL_G0`) must name a `tls_defines` symbol:
+/// it resolves to the local-exec `TPREL` offset, the block offset plus
+/// `TLS_TCB_GAP`, and a TLS relocation naming a text or bss symbol is
+/// `Unresolved`. With no bss and no TLS anywhere the product is the
+/// plain `executable` layout, byte for byte as before.
 pub fn link_objects(objects: &[LinkObject], image_base: u64) -> Result<Vec<u8>, LinkError> {
     let mut code = Vec::new();
     let mut bases: Vec<u64> = Vec::new();
@@ -2066,15 +2340,53 @@ pub fn link_objects(objects: &[LinkObject], image_base: u64) -> Result<Vec<u8>, 
             code.push(*byte);
         }
     }
-    let mut table: Vec<(Vec<u8>, u64)> = Vec::new();
+    // The merged zero-initialised segments: bss on the next page after
+    // the code, TLS on the next page after that, each object's slice
+    // appending in order.
+    let mut bss = 0usize;
+    let mut tls = 0usize;
+    for object in objects {
+        bss += object.bss;
+        tls += object.tls;
+    }
+    let bss_base = align_up(image_base + code.len() as u64, 0x10000);
+    let tls_base = align_up(bss_base + bss as u64, 0x10000);
+    let mut bss_bases: Vec<u64> = Vec::new();
+    let mut tls_bases: Vec<u64> = Vec::new();
+    let mut bss_at = bss_base;
+    let mut tls_at = tls_base;
+    for object in objects {
+        bss_bases.push(bss_at);
+        bss_at += object.bss as u64;
+        tls_bases.push(tls_at);
+        tls_at += object.tls as u64;
+    }
+    // `(name, address, weak, in_tls)`.
+    let mut table: Vec<(Vec<u8>, u64, bool, bool)> = Vec::new();
     for (index, object) in objects.iter().enumerate() {
         for (slot, defined) in object.defines.iter().enumerate() {
-            for known in &table {
-                if same_name(&known.0, &defined.0[..]) {
-                    return Err(LinkError::Duplicate { object: index, name: slot });
-                }
+            match refuse_duplicate(&table, &defined.0[..], index, slot) {
+                Ok(()) => {}
+                Err(refused) => return Err(refused),
             }
-            table.push((defined.0.to_vec(), bases[index] + defined.1 as u64));
+            table.push((defined.0.to_vec(), bases[index] + defined.1 as u64,
+                defined.2, false));
+        }
+        for (slot, defined) in object.bss_defines.iter().enumerate() {
+            match refuse_duplicate(&table, &defined.0[..], index, slot) {
+                Ok(()) => {}
+                Err(refused) => return Err(refused),
+            }
+            table.push((defined.0.to_vec(), bss_bases[index] + defined.1 as u64,
+                false, false));
+        }
+        for (slot, defined) in object.tls_defines.iter().enumerate() {
+            match refuse_duplicate(&table, &defined.0[..], index, slot) {
+                Ok(()) => {}
+                Err(refused) => return Err(refused),
+            }
+            table.push((defined.0.to_vec(), tls_bases[index] + defined.1 as u64,
+                false, true));
         }
     }
     for (index, object) in objects.iter().enumerate() {
@@ -2083,22 +2395,29 @@ pub fn link_objects(objects: &[LinkObject], image_base: u64) -> Result<Vec<u8>, 
                 return Err(LinkError::Unresolved { object: index, symbol: entry.1 as usize });
             }
             let wanted: &[u8] = &object.externals[entry.1 as usize][..];
-            let mut target: Option<u64> = None;
-            for known in &table {
-                if same_name(&known.0, wanted) {
-                    target = Some(known.1);
+            let found = match resolve_symbol(&table, wanted) {
+                Some(found) => found,
+                None => return Err(LinkError::Unresolved { object: index, symbol: entry.1 as usize }),
+            };
+            // TLS relocations take the symbol's TPREL offset, not its
+            // absolute address, and refuse a non-TLS symbol.
+            let is_tls_kind = entry.2 == R_AARCH64_TLSLE_ADD_TPREL_LO12_NC
+                || entry.2 == R_AARCH64_TLSLE_MOVW_TPREL_G0;
+            let value = if is_tls_kind {
+                if !found.1 {
+                    return Err(LinkError::Unresolved { object: index, symbol: entry.1 as usize });
                 }
-            }
-            match target {
-                Some(address) => {
-                    let at = (bases[index] - image_base + entry.0 as u64) as u32;
-                    code = apply_relocation(code, image_base, at, entry.2, address, entry.3);
-                }
-                None => {
-                    return Err(LinkError::Unresolved { object: index, symbol: entry.1 as usize })
-                }
-            }
+                TLS_TCB_GAP + (found.0 - tls_base)
+            } else {
+                found.0
+            };
+            let at = (bases[index] - image_base + entry.0 as u64) as u32;
+            code = apply_relocation(code, image_base, at, entry.2, value, entry.3);
         }
     }
-    Ok(executable(&code))
+    if bss > 0 || tls > 0 {
+        Ok(executable_with_bss_tls(&code, bss, tls))
+    } else {
+        Ok(executable(&code))
+    }
 }
