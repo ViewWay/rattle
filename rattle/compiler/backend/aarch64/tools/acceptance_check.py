@@ -150,6 +150,25 @@ def main() -> int:
         STEPS.append(("audit numbers match the sys table", not sys_drift))
         if sys_drift:
             print("[FAIL] audit numbers match the sys table:", sys_drift)
+        # The Darwin side: the runtime's DARWIN_SYS_* constants against
+        # the audit's darwin_* numbers.
+        rt_text = (HERE.parent / "runtime" / "src" / "lib.rt").read_text()
+        darwin_consts = {k: int(v) for k, v in re.findall(
+            r"pub const DARWIN_SYS_([A-Z_0-9]+): u16 = (\d+);", rt_text)}
+        darwin_pairs = {
+            "darwin_read": "READ", "darwin_write": "WRITE",
+            "darwin_write_gen": "WRITE", "darwin_open": "OPEN",
+            "darwin_close": "CLOSE", "darwin_exit": "EXIT",
+            "darwin_mmap_anonymous": "MMAP",
+        }
+        darwin_drift = []
+        for label, base in darwin_pairs.items():
+            if label in audit_map and base in darwin_consts:
+                if darwin_consts[base] != audit_map[label]:
+                    darwin_drift.append((label, audit_map[label], base, darwin_consts[base]))
+        STEPS.append(("audit numbers match the darwin table", not darwin_drift))
+        if darwin_drift:
+            print("[FAIL] audit numbers match the darwin table:", darwin_drift)
 
 
     failed = [name for name, ok in STEPS if not ok]
