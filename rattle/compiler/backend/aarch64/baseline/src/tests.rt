@@ -561,6 +561,16 @@ fn mir_op(op: MirBinaryOp, left: u32, right: u32) -> MirRvalue<'static> {
     MirRvalue::Binary(op, Ty::I64, MirOperand::Copy(left), MirOperand::Copy(right))
 }
 
+/// A bare dereference of the local's value: the place `Load`, `Store` and
+/// `AddressOf` take when they carry no projection.
+fn mir_place<'a>(pointer: u32, ty: Ty) -> Place<'a> {
+    Place {
+        pointer: MirOperand::Copy(pointer),
+        ty,
+        projections: List::empty(),
+    }
+}
+
 #[test]
 fn mir_assigns_a_constant_to_the_result_slot() {
     let body = mir_body(&[
@@ -783,6 +793,107 @@ fn mir_refuses_what_the_mirror_cannot_express() {
             MirRvalue::Operand(MirOperand::Constant(Ty::U8, 256)),
         )],
         Refusal::ConstantOutOfRange,
+    );
+}
+
+#[test]
+fn mir_stores_through_a_pointer() {
+    // A store through the bare dereference of the pointer parameter:
+    // the address goes to X11 and the value out through `STR X`.
+    let body = mir_body(&[
+        MirStatement::Store(mir_place(0, Ty::RawPointer), MirOperand::Copy(1)),
+        MirStatement::Return(MirOperand::Copy(1)),
+    ]);
+    let function = mir_fn(&[Ty::RawPointer, Ty::I64], &[], &body);
+    assert_eq!(compile_mir_function(&function), Ok(words(&[
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE1, 0x07, 0x00, 0xF9, 0xE9, 0x03, 0x40, 0xF9, 0xEB, 0x03, 0x09, 0xAA,
+            0xE9, 0x07, 0x40, 0xF9, 0x69, 0x01, 0x00, 0xF9, 0xE9, 0x07, 0x40, 0xF9,
+            0xE9, 0x03, 0x00, 0xF9, 0xE0, 0x03, 0x40, 0xF9, 0xFE, 0x2F, 0x40, 0xF9,
+            0xFF, 0x83, 0x00, 0x91, 0xC0, 0x03, 0x5F, 0xD6,
+        ])));
+}
+
+#[test]
+fn mir_loads_through_a_pointer_and_takes_its_address() {
+    // A load through the bare dereference: `LDR X9, [X9]` into the slot.
+    let body = mir_body(&[
+        MirStatement::Assign(1, MirRvalue::Load(mir_place(0, Ty::RawPointer))),
+        MirStatement::Return(MirOperand::Copy(1)),
+    ]);
+    let function = mir_fn(&[Ty::RawPointer], &[Ty::I64], &body);
+    assert_eq!(compile_mir_function(&function), Ok(words(&[
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE9, 0x03, 0x40, 0xF9, 0x29, 0x01, 0x40, 0xF9, 0xE9, 0x07, 0x00, 0xF9,
+            0xE9, 0x07, 0x40, 0xF9, 0xE9, 0x03, 0x00, 0xF9, 0xE0, 0x03, 0x40, 0xF9,
+            0xFE, 0x2F, 0x40, 0xF9, 0xFF, 0x83, 0x00, 0x91, 0xC0, 0x03, 0x5F, 0xD6,
+        ])));
+    // The address of a bare dereference is the address itself: `&*p` is
+    // `p`, the same two instructions without the load through it.
+    let body = mir_body(&[
+        MirStatement::Assign(1, MirRvalue::AddressOf(mir_place(0, Ty::RawPointer))),
+        MirStatement::Return(MirOperand::Copy(1)),
+    ]);
+    let function = mir_fn(&[Ty::RawPointer], &[Ty::I64], &body);
+    assert_eq!(compile_mir_function(&function), Ok(words(&[
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE9, 0x03, 0x40, 0xF9, 0xE9, 0x07, 0x00, 0xF9,
+            0xE9, 0x07, 0x40, 0xF9, 0xE9, 0x03, 0x00, 0xF9, 0xE0, 0x03, 0x40, 0xF9,
+            0xFE, 0x2F, 0x40, 0xF9, 0xFF, 0x83, 0x00, 0x91, 0xC0, 0x03, 0x5F, 0xD6,
+        ])));
+}
+
+#[test]
+fn mir_loads_and_stores_at_their_width() {
+    // A byte store: `STRB` keeps the low eight bits of the slot.
+    let body = mir_body(&[
+        MirStatement::Store(mir_place(0, Ty::U8), MirOperand::Copy(1)),
+        MirStatement::Return(MirOperand::Copy(1)),
+    ]);
+    let function = mir_fn(&[Ty::RawPointer, Ty::U8], &[], &body);
+    assert_eq!(compile_mir_function(&function), Ok(words(&[
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE1, 0x07, 0x00, 0xF9, 0xE9, 0x03, 0x40, 0xF9, 0xEB, 0x03, 0x09, 0xAA,
+            0xE9, 0x07, 0x40, 0xF9, 0x69, 0x01, 0x00, 0x39, 0xE9, 0x07, 0x40, 0xF9,
+            0xE9, 0x03, 0x00, 0xF9, 0xE0, 0x03, 0x40, 0xF9, 0xFE, 0x2F, 0x40, 0xF9,
+            0xFF, 0x83, 0x00, 0x91, 0xC0, 0x03, 0x5F, 0xD6,
+        ])));
+    // A signed 32-bit load: `LDRSW` sign-extends the word to the slot.
+    let body = mir_body(&[
+        MirStatement::Assign(1, MirRvalue::Load(mir_place(0, Ty::I32))),
+        MirStatement::Return(MirOperand::Copy(1)),
+    ]);
+    let function = mir_fn(&[Ty::RawPointer], &[Ty::I32], &body);
+    assert_eq!(compile_mir_function(&function), Ok(words(&[
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE9, 0x03, 0x40, 0xF9, 0x29, 0x01, 0x80, 0xB9, 0xE9, 0x07, 0x00, 0xF9,
+            0xE9, 0x07, 0x40, 0xF9, 0xE9, 0x03, 0x00, 0xF9, 0xE0, 0x03, 0x40, 0xF9,
+            0xFE, 0x2F, 0x40, 0xF9, 0xFF, 0x83, 0x00, 0x91, 0xC0, 0x03, 0x5F, 0xD6,
+        ])));
+}
+
+#[test]
+fn mir_refuses_places_it_cannot_name() {
+    // A projected place would need the field and element offsets the
+    // baseline does not carry.
+    refuses(
+        &[MirStatement::Assign(
+            0,
+            MirRvalue::Load(Place {
+                pointer: MirOperand::Copy(0),
+                ty: Ty::RawPointer,
+                projections: List::new(&[Projection::Field(0, 0)]),
+            }),
+        )],
+        Refusal::UnsupportedRvalue,
+    );
+    // A store of a type the slots cannot hold, such as a 128-bit integer.
+    refuses(
+        &[MirStatement::Store(
+            mir_place(0, Ty::Int(IntTy::U128)),
+            MirOperand::Copy(1),
+        )],
+        Refusal::UnsupportedType,
     );
 }
 

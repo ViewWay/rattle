@@ -7,7 +7,8 @@
 //! The input mirrors the shape of the compiler's MIR for the subset it
 //! covers, with the same variant and field names as `mir::{Operand, Rvalue,
 //! BinaryOp, UnaryOp, Statement}`: integer locals, constants, the integer
-//! binary and unary operators, assignment and a two-armed conditional.
+//! binary and unary operators, assignment, loads and stores through an
+//! address, and a two-armed conditional.
 //! [`compile_mir_function`] reads the real MIR, `mir::Function`, and lowers
 //! the part of it that the mirror can express onto that mirror before the
 //! same generator runs; everything else it refuses by name.
@@ -41,7 +42,7 @@ use std::vec::Vec;
 
 use mir::{
     BinaryOp as MirBinaryOp, Entry, Function as MirFunction, IntTy, Mode, Operand as MirOperand,
-    Rvalue as MirRvalue, Statement as MirStatement, Ty, UnaryOp as MirUnaryOp,
+    Place, Rvalue as MirRvalue, Statement as MirStatement, Ty, UnaryOp as MirUnaryOp,
 };
 
 /// A local variable's index.
@@ -261,10 +262,10 @@ pub enum Refusal {
     /// A cast that is neither an integer widening nor an integer truncation
     /// within 64 bits.
     UnsupportedCast,
-    /// An rvalue the mirror does not have, such as `Construct` or `Load`.
+    /// An rvalue the mirror does not have, such as `Construct`, or a place
+    /// whose projections need the layout the baseline does not carry.
     UnsupportedRvalue,
-    /// A statement the mirror does not have, such as `Store`, `Call` or
-    /// `Cond`.
+    /// A statement the mirror does not have, such as `Call` or `Cond`.
     UnsupportedStatement,
     /// A body that ends without `Return`.
     MissingReturn,
@@ -324,8 +325,12 @@ pub fn sized(width: u32) -> bool {
 /// shifts on 64-bit integers (`Strict` add, subtract and multiply trap on
 /// overflow as `Checked` does, `Saturating` add and subtract saturate, and
 /// a division or remainder by zero traps), `Cast` as an integer widening
-/// and `TruncatingCast` as an integer narrowing, and `Assign`. Every other
-/// rvalue, statement, type or entry is a [`Refusal`], never a guess.
+/// and `TruncatingCast` as an integer narrowing, `Assign`, a `Load` or a
+/// `Store` whose place is a bare dereference of an address the function has
+/// (an integer or a pointer of up to 64 bits, loaded and stored at its own
+/// width), and an `AddressOf` of such a place, which is the address itself.
+/// Every other rvalue, statement, type or entry is a [`Refusal`], never a
+/// guess.
 pub fn compile_mir_function(function: &MirFunction<'_>) -> Result<Vec<u8>, Refusal> {
     let params = function.parameters.len();
     if params > 8 {
@@ -359,6 +364,15 @@ pub fn compile_mir_function(function: &MirFunction<'_>) -> Result<Vec<u8>, Refus
                 let operand = mir_operand(operand, locals)?;
                 body.push(Statement::Assign(0, Rvalue::Operand(operand)));
                 returned = true;
+            }
+            MirStatement::Store(place, operand) => {
+                let value = mir_operand(operand, locals)?;
+                let (address, width, _) = mir_place(&place, locals)?;
+                if width == 64 {
+                    body.push(Statement::Store(address, value));
+                } else {
+                    body.push(Statement::StoreSized(width, address, value));
+                }
             }
             _ => return Err(Refusal::UnsupportedStatement),
         }
@@ -451,8 +465,42 @@ fn mir_assign(local: Local, rvalue: &MirRvalue<'_>, locals: u32)
         MirRvalue::TruncatingCast(from, to, operand) => {
             mir_cast(false, local, *from, *to, *operand, locals)
         }
+        MirRvalue::Load(place) => {
+            let (address, width, signed) = mir_place(place, locals)?;
+            if width == 64 {
+                give(local, Rvalue::Load(address))
+            } else {
+                give(local, Rvalue::LoadSized(width, signed, address))
+            }
+        }
+        MirRvalue::AddressOf(place) => {
+            // The address of a bare dereference is the address itself:
+            // `&*p` is `p`.
+            let (address, _, _) = mir_place(place, locals)?;
+            give(local, Rvalue::Operand(address))
+        }
         _ => Err(Refusal::UnsupportedRvalue),
     }
+}
+
+/// A place that the baseline can name: a bare dereference, whose address is
+/// the pointer operand and whose width is the integer or pointer there.
+/// `UnsupportedRvalue` for a place with projections, which would need the
+/// field and element offsets the baseline does not carry, and
+/// `UnsupportedType` for a type the slots cannot hold, such as a float.
+fn mir_place(place: &Place<'_>, locals: u32) -> Result<(Operand, u32, bool), Refusal> {
+    if place.projections.len() != 0 {
+        return Err(Refusal::UnsupportedRvalue);
+    }
+    let address = mir_operand(place.pointer, locals)?;
+    let (width, signed) = match &place.ty {
+        Ty::RawPointer | Ty::NonNull => (64, false),
+        ty => match integer(*ty) {
+            Some(int) => int,
+            None => return Err(Refusal::UnsupportedType),
+        },
+    };
+    Ok((address, width, signed))
 }
 
 /// The one statement that gives `local` the value.
