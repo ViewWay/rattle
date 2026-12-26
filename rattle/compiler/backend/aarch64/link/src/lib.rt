@@ -964,6 +964,32 @@ pub fn apply_adrp_prel_pg_hi21(
     code
 }
 
+/// `R_AARCH64_ADR_PREL_LO21`: the ADR's imm21 becomes the byte
+/// distance between the instruction and the target — the same
+/// immlo/immhi split as the ADRP's, but over bytes, not pages.
+pub fn apply_adr_prel_lo21(
+    mut code: Vec<u8>,
+    image_base: u64,
+    relocations: &[(u32, u64, i64)],
+) -> Vec<u8> {
+    for (offset, value, addend) in relocations {
+        let at = *offset as usize;
+        let mut word = u32::from_le_bytes(
+            [code[at], code[at + 1], code[at + 2], code[at + 3]],
+        );
+        let pc = (image_base as i64) + at as i64;
+        let imm21 = (((*value as i64) + addend) - pc) & 0x1F_FFFF;
+        let immlo = (imm21 & 3) as u32;
+        let immhi = ((imm21 >> 2) & 0x1F_FFFF) as u32;
+        word &= !(0x1F_FFFF << 5);
+        word &= !(3 << 29);
+        word |= immhi << 5;
+        word |= immlo << 29;
+        code[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    code
+}
+
 /// `R_AARCH64_ADD_ABS_LO12_NC`: the ADD's imm12 becomes the target's
 /// low twelve bits.
 pub fn apply_add_abs_lo12_nc(
@@ -1042,6 +1068,23 @@ pub fn apply_relocation(
             let at = offset as usize;
             one[at..at + 4].copy_from_slice(&word.to_le_bytes());
             one
+        }
+        R_AARCH64_MOVW_UABS_G0 => {
+            let mut one = code;
+            let at = offset as usize;
+            let mut word = u32::from_le_bytes(
+                [one[at], one[at + 1], one[at + 2], one[at + 3]],
+            );
+            word &= !(0xFFFF << 5);
+            word |= ((target & 0xFFFF) as u32) << 5;
+            one[at..at + 4].copy_from_slice(&word.to_le_bytes());
+            one
+        }
+        R_AARCH64_ADR_PREL_PG_HI21_NC => {
+            apply_adrp_prel_pg_hi21(code, image_base, &[(offset, target, addend)])
+        }
+        R_AARCH64_ADR_PREL_LO21 => {
+            apply_adr_prel_lo21(code, image_base, &[(offset, target, addend)])
         }
         R_AARCH64_ABS64 => {
             let mut one = code;

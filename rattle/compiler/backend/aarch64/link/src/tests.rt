@@ -10,7 +10,8 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     R_AARCH64_ADR_PREL_LO21, R_AARCH64_ADR_PREL_PG_HI21, R_AARCH64_ADR_PREL_PG_HI21_NC,
     R_AARCH64_CALL26, R_AARCH64_JUMP26, R_AARCH64_LDST16_ABS_LO12_NC,
     R_AARCH64_LDST32_ABS_LO12_NC, R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_MOVW_UABS_G0,
-    apply_add_abs_lo12_nc, apply_adrp_prel_pg_hi21, apply_call26,
+    apply_add_abs_lo12_nc, apply_adr_prel_lo21, apply_adrp_prel_pg_hi21,
+    apply_call26,
     apply_ldst_abs_lo12_nc, apply_relocation,
     R_AARCH64_PREL16, R_AARCH64_PREL32, R_AARCH64_PREL64,
     macos_forty_two_executable,
@@ -1096,4 +1097,18 @@ fn wraps_the_hello_in_the_proven_layout() {
         &[0x03, 0x00, 0x00, 0x94, 0x30, 0x00, 0x80, 0xD2, 0x01, 0x10,
           0x00, 0xD4][..]);
     assert_eq!(&image[0x35C..0x35C + program.len()], &program[..]);
+}
+
+#[test]
+fn applies_the_adr_byte_distance() {
+    // ADR_PREL_LO21: the imm21 is the byte distance to the target —
+    // delta 0x400 from the instruction's own PC, split immlo/immhi.
+    let adr = [0x08u8, 0x00, 0x00, 0x10];
+    let out = apply_adr_prel_lo21(
+        adr.to_vec(),
+        0x1_0000_0000,
+        &[(0x350, 0x1_0000_0750, 0)],
+    );
+    // delta 0x400: immlo = 0, immhi = 0x100.
+    assert_eq!(out[0x350..0x354], [0x08, 0x20, 0x00, 0x10]);
 }
