@@ -935,6 +935,74 @@ pub const R_AARCH64_LDST16_ABS_LO12_NC: u32 = 284;
 
 pub const R_AARCH64_LDST32_ABS_LO12_NC: u32 = 285;
 
+/// `R_AARCH64_ADR_PREL_PG_HI21`: the ADRP's imm21 becomes the
+/// page-distance between the instruction and the target — the page of
+/// the value's address relative to the page of the instruction's own.
+/// Page-distance arithmetic on the encoded word: immlo rides bits
+/// 30–29 and immhi rides bits 23–5.
+pub fn apply_adrp_prel_pg_hi21(
+    mut code: Vec<u8>,
+    image_base: u64,
+    relocations: &[(u32, u64, i64)],
+) -> Vec<u8> {
+    for (offset, value, addend) in relocations {
+        let at = *offset as usize;
+        let mut word = u32::from_le_bytes(
+            [code[at], code[at + 1], code[at + 2], code[at + 3]],
+        );
+        let pc_page = ((image_base as i64) + at as i64) >> 12;
+        let target_page = ((*value as i64) + addend) >> 12;
+        let imm21 = (target_page - pc_page) & 0x1F_FFFF;
+        let immlo = (imm21 & 3) as u32;
+        let immhi = ((imm21 >> 2) & 0x1F_FFFF) as u32;
+        word &= !(0x1F_FFFF << 5);
+        word &= !(3 << 29);
+        word |= immhi << 5;
+        word |= immlo << 29;
+        code[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    code
+}
+
+/// `R_AARCH64_ADD_ABS_LO12_NC`: the ADD's imm12 becomes the target's
+/// low twelve bits.
+pub fn apply_add_abs_lo12_nc(
+    mut code: Vec<u8>,
+    relocations: &[(u32, u64, i64)],
+) -> Vec<u8> {
+    for (offset, value, addend) in relocations {
+        let at = *offset as usize;
+        let mut word = u32::from_le_bytes(
+            [code[at], code[at + 1], code[at + 2], code[at + 3]],
+        );
+        let imm12 = (((*value as i64) + addend) & 0xFFF) as u32;
+        word &= !(0xFFF << 10);
+        word |= imm12 << 10;
+        code[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    code
+}
+
+/// `R_AARCH64_CALL26` (and `JUMP26` beside it): the imm26 becomes the
+/// instruction-distance to the target.
+pub fn apply_call26(
+    mut code: Vec<u8>,
+    image_base: u64,
+    relocations: &[(u32, u64, i64)],
+) -> Vec<u8> {
+    for (offset, value, addend) in relocations {
+        let at = *offset as usize;
+        let mut word = u32::from_le_bytes(
+            [code[at], code[at + 1], code[at + 2], code[at + 3]],
+        );
+        let imm26 = ((((*value as i64) + addend) as i64 - (image_base as i64 + at as i64)) >> 2) & 0x3FF_FFFF;
+        word &= !(0x3FF_FFFF);
+        word |= imm26 as u32;
+        code[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    code
+}
+
 pub fn object_file(code: &[u8], externals: &[&[u8]], relocations: &[(u32, u32, u32, i64)]) -> Vec<u8> {
     let shstrtab = b"\x00.text\x00.rela.text\x00.symtab\x00.strtab\x00.shstrtab\x00";
     let mut strtab = b"\x00".to_vec();

@@ -10,6 +10,7 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     R_AARCH64_ADR_PREL_LO21, R_AARCH64_ADR_PREL_PG_HI21, R_AARCH64_ADR_PREL_PG_HI21_NC,
     R_AARCH64_CALL26, R_AARCH64_JUMP26, R_AARCH64_LDST16_ABS_LO12_NC,
     R_AARCH64_LDST32_ABS_LO12_NC, R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_MOVW_UABS_G0,
+    apply_add_abs_lo12_nc, apply_adrp_prel_pg_hi21, apply_call26,
     R_AARCH64_PREL16, R_AARCH64_PREL32, R_AARCH64_PREL64,
     macos_forty_two_proven_executable,
     macos_forty_two_executable,
@@ -1003,4 +1004,33 @@ fn proven_macho_carries_data() {
     // The LINKEDIT payloads are unchanged.
     assert_eq!(&image[0x8020..0x8020 + 11],
         &[0x00, 0x05, b'_', b'm', b'a', b'i', b'n', 0x08, 0x02, 0x10, 0x00][..]);
+}
+
+#[test]
+fn applies_the_addressing_trio() {
+    // ADRP: code at 0x350 reaching the data page at 0x4000 carries
+    // imm21 = 4 — the encoding the real machine accepted.
+    let adrp = [0x08u8, 0x00, 0x00, 0x90];
+    let out = apply_adrp_prel_pg_hi21(
+        adrp.to_vec(),
+        0x1_0000_0000,
+        &[(0x350, 0x1_0000_4000, 0)],
+    );
+    assert_eq!(out[0x350..0x354], [0x28, 0x00, 0x00, 0x90]);
+    // ADD: the target's low twelve bits ride imm12.
+    let add = [0x08u8, 0x01, 0x00, 0x91];
+    let out = apply_add_abs_lo12_nc(
+        add.to_vec(),
+        &[(0x0, 0x1_0000_42C0, 0)],
+    );
+    // 0x42C0 & 0xFFF = 0x2C0 = imm12 → bits 10..21.
+    assert_eq!(out[0..4], [0x08, 0x0B, 0x00, 0x91]);
+    // CALL26: a call at 0x100 to 0x35C carries imm26 = 0x97.
+    let bl = [0x00u8, 0x00, 0x00, 0x94];
+    let out = apply_call26(
+        bl.to_vec(),
+        0x1_0000_0000,
+        &[(0x100, 0x1_0000_035C, 0)],
+    );
+    assert_eq!(out[0x100..0x104], [0x97, 0x00, 0x00, 0x94]);
 }
