@@ -2590,6 +2590,42 @@ def udot_4s(rd, rn, rm):
     return le(0x6E809400 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
 
 
+def fcmla_4s(rd, rn, rm, rot):
+    if not reg(rd, rn, rm) or rot % 90 != 0 or rot > 270:
+        return None
+    return le(0x6E82C400 | ((rot // 90) << 11) | (rm << 16) | (rn << 5) | rd)
+
+
+def fcmla_8h(rd, rn, rm, rot):
+    if not reg(rd, rn, rm) or rot % 90 != 0 or rot > 270:
+        return None
+    return le(0x6E42C400 | ((rot // 90) << 11) | (rm << 16) | (rn << 5) | rd)
+
+
+def fcmla_2s(rd, rn, rm, rot):
+    if not reg(rd, rn, rm) or rot % 90 != 0 or rot > 270:
+        return None
+    return le(0x2E82C400 | ((rot // 90) << 11) | (rm << 16) | (rn << 5) | rd)
+
+
+def fcadd_4s(rd, rn, rm, rot):
+    if not reg(rd, rn, rm) or rot not in (90, 270):
+        return None
+    return le(0x6E82E400 | (0x1000 if rot == 270 else 0) | (rm << 16) | (rn << 5) | rd)
+
+
+def fcadd_8h(rd, rn, rm, rot):
+    if not reg(rd, rn, rm) or rot not in (90, 270):
+        return None
+    return le(0x6E42E400 | (0x1000 if rot == 270 else 0) | (rm << 16) | (rn << 5) | rd)
+
+
+def fcadd_2s(rd, rn, rm, rot):
+    if not reg(rd, rn, rm) or rot not in (90, 270):
+        return None
+    return le(0x2E82E400 | (0x1000 if rot == 270 else 0) | (rm << 16) | (rn << 5) | rd)
+
+
 def sqrdmlsh_4s(rd, rn, rm):
     return _vec3(0x6E808C00, rd, rn, rm)
 
@@ -7462,6 +7498,7 @@ MODEL = {f.__name__: f for f in (
     frintn_8h, frintp_8h, frintm_8h,
     fmax_8h, fmin_8h, fmaxnm_8h, fminnm_8h, fdiv_8h,
     fabs_8h, fneg_8h, fsqrt_8h, fcmp_h, fcmp_h_zero,
+    fcmla_4s, fcmla_8h, fcmla_2s, fcadd_4s, fcadd_8h, fcadd_2s,
     ld1_2s_post_imm, st1_2s_post_imm, ld1_1d_post_x,
     ld1r_16b_post_imm, ld1r_4s_post_imm, ld1r_2d_post_x,
     ld1_lane_b_post_imm, st1_lane_b_post_imm, ld1_lane_h_post_imm, st1_lane_d_post_imm,
@@ -8752,6 +8789,9 @@ def asm(name: str, a: list) -> str | None:
         return f"fcmp h{a[0]}, h{a[1]}"
     if name == "fcmp_h_zero":
         return f"fcmp h{a[0]}, #0.0"
+    if name in ("fcmla_4s", "fcmla_8h", "fcmla_2s", "fcadd_4s", "fcadd_8h", "fcadd_2s"):
+        mn, arr = name.rsplit("_", 1)
+        return f"{mn} v{a[0]}.{arr}, v{a[1]}.{arr}, v{a[2]}.{arr}, #{a[3]}"
     if name == "ld1_2s_post_imm":
         return f"ld1 {{v{a[0]}.2s}}, [x{a[1]}], #8"
     if name == "st1_2s_post_imm":
@@ -11643,7 +11683,8 @@ def assemble(llvm_mc: str, triple: str, line: str, many: bool = False) -> list[i
     # -mattr=+lse is required to assemble the LSE atomic instructions, and
     # -mattr=+bf16 the BF16 matrix multiply.
     proc = subprocess.run([llvm_mc, f"-triple={triple}", "-show-encoding",
-                           "-mattr=+lse,+bf16,+crypto,+rdm,+crc,+dotprod,+fptoint,+fullfp16"],
+                           "-mattr=+lse,+bf16,+crypto,+rdm,+crc,+dotprod,+fptoint,"
+                           "+fullfp16,+complxnum"],
                           input=line + "\n", capture_output=True, text=True)
     found = re.findall(r"encoding[:=] ?\[(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+)\]", proc.stdout)
     if proc.returncode != 0 or not found:

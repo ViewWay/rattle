@@ -8586,6 +8586,67 @@ pub fn udot_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     Some((0x6E80_9400 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
 }
 
+// The v8.3 complex cells, FEAT_FCMA. Both take the rotation in degrees,
+// encoded two bits per right angle at bits 12:11; FCMLA allows all four
+// turns and FCADD only 90 and 270.
+
+/// Encodes `FCMLA Vd.4S, Vn.4S, Vm.4S, #rot`; `rot` is 0, 90, 180 or 270.
+pub fn fcmla_4s(rd: u8, rn: u8, rm: u8, rot: u32) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || rot % 90 != 0 || rot > 270 {
+        return None;
+    }
+    Some((0x6E82_C400 | ((rot / 90) << 11) | ((rm as u32) << 16) | ((rn as u32) << 5)
+        | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FCMLA Vd.8H, Vn.8H, Vm.8H, #rot`.
+pub fn fcmla_8h(rd: u8, rn: u8, rm: u8, rot: u32) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || rot % 90 != 0 || rot > 270 {
+        return None;
+    }
+    Some((0x6E42_C400 | ((rot / 90) << 11) | ((rm as u32) << 16) | ((rn as u32) << 5)
+        | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FCMLA Vd.2S, Vn.2S, Vm.2S, #rot`.
+pub fn fcmla_2s(rd: u8, rn: u8, rm: u8, rot: u32) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || rot % 90 != 0 || rot > 270 {
+        return None;
+    }
+    Some((0x2E82_C400 | ((rot / 90) << 11) | ((rm as u32) << 16) | ((rn as u32) << 5)
+        | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FCADD Vd.4S, Vn.4S, Vm.4S, #rot`; `rot` is 90 or 270.
+pub fn fcadd_4s(rd: u8, rn: u8, rm: u8, rot: u32) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || (rot != 90 && rot != 270) {
+        return None;
+    }
+    let turn = if rot == 270 { 0x1000 } else { 0 };
+    Some((0x6E82_E400 | turn | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32)
+        .to_le_bytes())
+}
+
+/// Encodes `FCADD Vd.8H, Vn.8H, Vm.8H, #rot`.
+pub fn fcadd_8h(rd: u8, rn: u8, rm: u8, rot: u32) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || (rot != 90 && rot != 270) {
+        return None;
+    }
+    let turn = if rot == 270 { 0x1000 } else { 0 };
+    Some((0x6E42_E400 | turn | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32)
+        .to_le_bytes())
+}
+
+/// Encodes `FCADD Vd.2S, Vn.2S, Vm.2S, #rot`.
+pub fn fcadd_2s(rd: u8, rn: u8, rm: u8, rot: u32) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 || (rot != 90 && rot != 270) {
+        return None;
+    }
+    let turn = if rot == 270 { 0x1000 } else { 0 };
+    Some((0x2E82_E400 | turn | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32)
+        .to_le_bytes())
+}
+
 /// Encodes `SQRDMLSH Vd.4S, Vn.4S, Vm.4S`.
 pub fn sqrdmlsh_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x6E80_8C00, rd, rn, rm)
