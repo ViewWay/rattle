@@ -9,7 +9,7 @@ rattle_library(
     logic = "//compiler:front_logic",
     deps = [
         "//compiler/base",
-        "//compiler/backend/aarch64/assembler",
+        "//compiler/backend/aarch64/assembler:aarch64_assembler",
         "//compiler/backend/aarch64/inst",
         "//compiler/mir",
         "//library/std",

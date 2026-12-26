@@ -15,7 +15,7 @@
 #[cfg(test)]
 mod tests;
 
-use assembler::{Assembler, AssembleError, RelativeOp};
+use aarch64_assembler::{Assembler, AssembleError, RelativeOp};
 use inst::{add_imm_x, blr_x, b_cond, cbz_x, ldr_x_post, ldr_x_uimm, movn_x,
     mov_x, movz_x, mrs_tpidr_el0, msr_tpidr_el0, ret_x, sub_imm_x};
 use std::vec::Vec;
