@@ -171,7 +171,6 @@ impl Session {
     /// Like [`Self::check`], and it makes the session ready to serve as each batch's [`codegen::Neighbors`].
     pub fn prepare_code(&mut self, pool: &Pool) -> Result<Vec<Arc<Unit>>, Errors> {
         resolve_and_reveal(self, pool)?;
-        proved_target(self)?;
         let (batches, foreign) = check_callers(self, pool)?;
         let used = callees::prepare(self, &foreign, &batches, pool)?;
         self.prepared = Prepared::new(self, &batches, &used, pool);
@@ -194,7 +193,7 @@ impl Session {
 
     pub fn object(&mut self, pool: &Pool) -> Result<Object, Errors> {
         resolve_and_reveal(self, pool)?;
-        proved_target(self)?;
+        let target = chosen_target(self);
         if let Some(object) = updated_object(self, pool)? {
             return Ok(object);
         }
@@ -202,7 +201,10 @@ impl Session {
         let batches = self.all_batches();
         let used = build_neighbors(self, &foreign, &batches, &checked, pool)?;
 
-        let compiled = results::code_of(self, &batches, &checked, pool)?;
+        let compiled = match target {
+            BuildTarget::X64Linux => results::code_of(self, &batches, &checked, pool)?,
+            BuildTarget::Aarch64Linux => crate::back::aarch64::compile_checked(&checked)?,
+        };
         let (mut outside, mut errors) = (Vec::new(), Vec::new());
         for batch in &compiled {
             report(self, &batch.failures, &mut errors);
@@ -250,11 +252,11 @@ pub fn has_a_backend(target: BuildTarget) -> bool {
     }
 }
 
-/// The proved generator only makes x86-64 machine code, so an aarch64 build
-/// stops here with the target it cannot be served for. The aarch64 libraries
-/// under `backend/aarch64` carry their own tests; their route into this
-/// pipeline waits for the bridge from the proved MIR to their mirrored input.
-fn proved_target(session: &Session) -> Result<BuildTarget, Errors> {
+/// The target that the machine-code entries serve for this crate: the first
+/// declared target that a backend carries, or [`TARGET`] when the crate names
+/// none. The x86 entries serve [`BuildTarget::X64Linux`], and the aarch64
+/// route in [`crate::back::aarch64`] serves [`BuildTarget::Aarch64Linux`].
+fn chosen_target(session: &Session) -> BuildTarget {
     let chosen = session
         .passes
         .scope
@@ -264,16 +266,7 @@ fn proved_target(session: &Session) -> Result<BuildTarget, Errors> {
         .find(|it| has_a_backend(**it))
         .map(|it| *it)
         .unwrap_or(TARGET);
-    if chosen == BuildTarget::X64Linux {
-        Ok(chosen)
-    } else {
-        let root = ItemId::root(session.name.as_str());
-        Err(vec![Diagnostic::new(
-            root,
-            Span::new(0, 0),
-            Error::UnsupportedTarget(chosen)
-        )])
-    }
+    chosen
 }
 
 fn units(batches: &[Arc<Checked>]) -> Vec<Arc<Unit>> {

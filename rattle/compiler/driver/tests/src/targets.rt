@@ -1,7 +1,8 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A declared target is not a backend, and changing targets invalidates old code.
+//! A declared target picks the backend that serves the crate, and changing
+//! targets invalidates old code.
 
 use driver::{Error, Session};
 use engine::Mode;
@@ -53,16 +54,23 @@ fn target_edits_do_not_reuse_an_object_for_an_excluded_backend() {
                     Err(errors) => {
                         assert!(!supports_backend, "{attribute}: {errors:?}");
                         assert_eq!(errors.len(), 1);
-                        // The refusal names the first declared target, the one
-                        // the machine-code entries would have been asked for.
-                        let refused = expected
-                            .first()
-                            .map(|it| *it)
-                            .unwrap_or(BuildTarget::X64Linux);
-                        assert!(errors.first().is_some_and(|it| match it.error() {
-                            Error::UnsupportedTarget(chosen) => *chosen == refused,
-                            _ => false,
-                        }));
+                        if expected.is_empty() {
+                            // A crate that names no backend is refused by the
+                            // name of the target it would have been built for.
+                            assert!(errors.first().is_some_and(|it| match it.error() {
+                                Error::UnsupportedTarget(chosen) => {
+                                    *chosen == BuildTarget::X64Linux
+                                }
+                                _ => false,
+                            }), "{attribute}");
+                        } else {
+                            // An aarch64-only crate reaches the aarch64 route,
+                            // which refuses each function by name.
+                            assert!(errors.first().is_some_and(|it| match it.error() {
+                                Error::Refused(_) => true,
+                                _ => false,
+                            }), "{attribute}");
+                        }
                     }
                 }
             }

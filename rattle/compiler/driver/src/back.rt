@@ -3,6 +3,7 @@
 
 //! The queries from MIR to machine code. Each reads only the layouts and headers that it names.
 
+pub mod aarch64;
 pub mod foreign;
 pub(crate) mod lasting;
 pub mod lookup;

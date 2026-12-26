@@ -1,0 +1,40 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! The driver's aarch64 route: a crate that serves
+//! [`BuildTarget::Aarch64Linux`] gets its code from the AArch64 baseline
+//! under `backend/aarch64/baseline`, not from the x86 generator. This slice
+//! makes no code yet: until the route to the baseline is in, every function
+//! comes back refused through the same failure channel the x86 entries
+//! report through.
+
+use crate::back::Compiled;
+use crate::checked::Checked;
+use crate::error::{Error, Failure};
+use crate::outputs::Errors;
+use std::sync::Arc;
+
+/// Compiles the batches' code for the aarch64 target. No code is made yet:
+/// each of a batch's functions is refused as [`codegen::Refusal::Unsupported`],
+/// so the crate's build fails with one named refusal per function.
+pub fn compile_checked(checked: &[Arc<Checked>]) -> Result<Vec<Arc<Compiled>>, Errors> {
+    let mut all = Vec::with_capacity(checked.len());
+    'batches: for batch in checked {
+        let mut failures = Vec::new();
+        'parts: for part in &batch.parts {
+            failures.push(Failure::at_item(
+                part.id,
+                Error::Refused(codegen::Refusal::Unsupported),
+            ));
+        }
+        all.push(Arc::new(Compiled {
+            functions: object::Batch::new(Vec::new()),
+            declarations: object::Batch::new(Vec::new()),
+            outside: Vec::new(),
+            failures,
+            layouts: Vec::new(),
+            headers: Vec::new(),
+        }));
+    }
+    Ok(all)
+}
