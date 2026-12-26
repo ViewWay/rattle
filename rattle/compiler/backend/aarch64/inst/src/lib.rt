@@ -8470,6 +8470,122 @@ pub fn sqrdmlah_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x2E80_8400, rd, rn, rm)
 }
 
+// The FEAT-gated cells the baseline leaves out: v8.0's CRC-32 checksums,
+// v8.5's forced integer rounding, v8.1's scalar RDM cells and v8.2's dot
+// products. Each assembles only under its feature flag.
+
+/// Encodes `CRC32B Wd, Wn, Wm`.
+pub fn crc32b_w(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x1AC2_4000 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `CRC32H Wd, Wn, Wm`.
+pub fn crc32h_w(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x1AC2_4400 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `CRC32W Wd, Wn, Wm`.
+pub fn crc32w_w(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x1AC2_4800 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `CRC32X Wd, Xn, Xm`, the checksum of a doubleword.
+pub fn crc32x_x(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x9AC2_4C00 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FRINT32Z Vd.4S, Vn.4S`, rounding toward zero in place.
+pub fn frint32z_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4E21_E800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FRINT32X Vd.4S, Vn.4S`, the round-to-nearest twin.
+pub fn frint32x_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x6E21_E800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FRINT64Z Vd.4S, Vn.4S`.
+pub fn frint64z_4s(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4E21_F800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FRINT64Z Vd.2D, Vn.2D`.
+pub fn frint64z_2d(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4E61_F800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SQRDMLAH Sd, Sn, Sm`, the scalar saturating cell.
+pub fn sqrdmlah_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x7E80_8400 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SQRDMLSH Sd, Sn, Sm`, the scalar subtract twin.
+pub fn sqrdmlsh_s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x7E80_8C00 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SDOT Vd.2S, Vn.8B, Vm.8B`, the signed dot product.
+pub fn sdot_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x0E80_9400 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `SDOT Vd.4S, Vn.16B, Vm.16B`.
+pub fn sdot_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x4E80_9400 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `UDOT Vd.2S, Vn.8B, Vm.8B`, the unsigned dot product.
+pub fn udot_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x2E80_9400 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `UDOT Vd.4S, Vn.16B, Vm.16B`.
+pub fn udot_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x6E80_9400 | ((rm as u32) << 16) | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
 /// Encodes `SQRDMLSH Vd.4S, Vn.4S, Vm.4S`.
 pub fn sqrdmlsh_4s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x6E80_8C00, rd, rn, rm)

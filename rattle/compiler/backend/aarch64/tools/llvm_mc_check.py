@@ -2452,6 +2452,62 @@ def sqrdmlah_8h(rd, rn, rm):
 def sqrdmlah_2s(rd, rn, rm):
     return _vec3(0x2E808400, rd, rn, rm)
 
+def crc32b_w(rd, rn, rm):
+    return le(0x1AC24000 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def crc32h_w(rd, rn, rm):
+    return le(0x1AC24400 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def crc32w_w(rd, rn, rm):
+    return le(0x1AC24800 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def crc32x_x(rd, rn, rm):
+    return le(0x9AC24C00 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def frint32z_4s(rd, rn):
+    return le(0x4E21E800 | (rn << 5) | rd) if reg(rd, rn) else None
+
+
+def frint32x_4s(rd, rn):
+    return le(0x6E21E800 | (rn << 5) | rd) if reg(rd, rn) else None
+
+
+def frint64z_4s(rd, rn):
+    return le(0x4E21F800 | (rn << 5) | rd) if reg(rd, rn) else None
+
+
+def frint64z_2d(rd, rn):
+    return le(0x4E61F800 | (rn << 5) | rd) if reg(rd, rn) else None
+
+
+def sqrdmlah_s(rd, rn, rm):
+    return le(0x7E808400 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def sqrdmlsh_s(rd, rn, rm):
+    return le(0x7E808C00 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def sdot_2s(rd, rn, rm):
+    return le(0x0E809400 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def sdot_4s(rd, rn, rm):
+    return le(0x4E809400 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def udot_2s(rd, rn, rm):
+    return le(0x2E809400 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
+def udot_4s(rd, rn, rm):
+    return le(0x6E809400 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
+
+
 def sqrdmlsh_4s(rd, rn, rm):
     return _vec3(0x6E808C00, rd, rn, rm)
 
@@ -7317,6 +7373,9 @@ MODEL = {f.__name__: f for f in (
     uzp1_16b, uzp1_8h, uzp1_2s, uzp2_16b, uzp2_4h, uzp2_8h, uzp2_2s,
     tbl_8b_16b_1reg, tbl_8b_16b_2reg, tbl_8b_16b_3reg, tbl_8b_16b_4reg, tbx_8b_16b_1reg, tbx_8b_16b_2reg, tbx_8b_16b_3reg, tbx_8b_16b_4reg,
     dup_16b_w, dup_8h_w, dup_4h_w, dup_2s_w, dup_8b_w, dup_2d_x, ins_vv_1b, ins_vv_2h,
+    crc32b_w, crc32h_w, crc32w_w, crc32x_x,
+    frint32z_4s, frint32x_4s, frint64z_4s, frint64z_2d,
+    sqrdmlah_s, sqrdmlsh_s, sdot_2s, sdot_4s, udot_2s, udot_4s,
     ld1_2s_post_imm, st1_2s_post_imm, ld1_1d_post_x,
     ld1r_16b_post_imm, ld1r_4s_post_imm, ld1r_2d_post_x,
     ld1_lane_b_post_imm, st1_lane_b_post_imm, ld1_lane_h_post_imm, st1_lane_d_post_imm,
@@ -8563,6 +8622,34 @@ def asm(name: str, a: list) -> str | None:
         return f"dup v{a[0]}.2D, x{a[1]}"
     if name == "ins_vv_1b":
         return f"ins v{a[0]}.b[{a[2]}], v{a[1]}.b[{a[3]}]"
+    if name == "crc32b_w":
+        return f"crc32b w{a[0]}, w{a[1]}, w{a[2]}"
+    if name == "crc32h_w":
+        return f"crc32h w{a[0]}, w{a[1]}, w{a[2]}"
+    if name == "crc32w_w":
+        return f"crc32w w{a[0]}, w{a[1]}, w{a[2]}"
+    if name == "crc32x_x":
+        return f"crc32x w{a[0]}, w{a[1]}, x{a[2]}"
+    if name == "frint32z_4s":
+        return f"frint32z v{a[0]}.4s, v{a[1]}.4s"
+    if name == "frint32x_4s":
+        return f"frint32x v{a[0]}.4s, v{a[1]}.4s"
+    if name == "frint64z_4s":
+        return f"frint64z v{a[0]}.4s, v{a[1]}.4s"
+    if name == "frint64z_2d":
+        return f"frint64z v{a[0]}.2d, v{a[1]}.2d"
+    if name == "sqrdmlah_s":
+        return f"sqrdmlah s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sqrdmlsh_s":
+        return f"sqrdmlsh s{a[0]}, s{a[1]}, s{a[2]}"
+    if name == "sdot_2s":
+        return f"sdot v{a[0]}.2s, v{a[1]}.8b, v{a[2]}.8b"
+    if name == "sdot_4s":
+        return f"sdot v{a[0]}.4s, v{a[1]}.16b, v{a[2]}.16b"
+    if name == "udot_2s":
+        return f"udot v{a[0]}.2s, v{a[1]}.8b, v{a[2]}.8b"
+    if name == "udot_4s":
+        return f"udot v{a[0]}.4s, v{a[1]}.16b, v{a[2]}.16b"
     if name == "ld1_2s_post_imm":
         return f"ld1 {{v{a[0]}.2s}}, [x{a[1]}], #8"
     if name == "st1_2s_post_imm":
@@ -11453,7 +11540,8 @@ def main() -> int:
 def assemble(llvm_mc: str, triple: str, line: str, many: bool = False) -> list[int] | None:
     # -mattr=+lse is required to assemble the LSE atomic instructions, and
     # -mattr=+bf16 the BF16 matrix multiply.
-    proc = subprocess.run([llvm_mc, f"-triple={triple}", "-show-encoding", "-mattr=+lse,+bf16,+crypto,+rdm"],
+    proc = subprocess.run([llvm_mc, f"-triple={triple}", "-show-encoding",
+                           "-mattr=+lse,+bf16,+crypto,+rdm,+crc,+dotprod,+fptoint"],
                           input=line + "\n", capture_output=True, text=True)
     found = re.findall(r"encoding[:=] ?\[(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+)\]", proc.stdout)
     if proc.returncode != 0 or not found:
