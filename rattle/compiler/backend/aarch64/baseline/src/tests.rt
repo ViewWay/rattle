@@ -3,7 +3,8 @@ use super::{
     MAX_LOCALS, Operand, Program, Refusal,
     Rvalue, SaturatingOp, Statement, UnaryOp, Width,
     FloatCmpOp, FloatOp,
-    compile, compile_mir_function, compile_program, frame_bytes, sized,
+    Callee, compile, compile_mir_function, compile_mir_program, compile_program, frame_bytes,
+    sized,
 };
 
 fn add(local: u32, rvalue: Rvalue) -> Statement {
@@ -549,7 +550,7 @@ fn mir_fn<'a>(params: &'a [Ty], vars: &'a [Ty], body: &BodyBuf) -> MirFunction<'
     }
 }
 
-fn mir_body(statements: &[MirStatement<'static>]) -> BodyBuf {
+fn mir_body<'a>(statements: &[MirStatement<'a>]) -> BodyBuf {
     let mut buffer = BodyBuf::new();
     for statement in statements {
         buffer.push(statement);
@@ -870,6 +871,157 @@ fn mir_loads_and_stores_at_their_width() {
             0xE9, 0x07, 0x40, 0xF9, 0xE9, 0x03, 0x00, 0xF9, 0xE0, 0x03, 0x40, 0xF9,
             0xFE, 0x2F, 0x40, 0xF9, 0xFF, 0x83, 0x00, 0x91, 0xC0, 0x03, 0x5F, 0xD6,
         ])));
+}
+
+#[test]
+fn mir_calls_a_helper_of_the_program() {
+    // The helper adds its two parameters and the entry passes its own
+    // parameters on: X0-X7 carry the arguments and X0 carries the result
+    // back, each side through its own saved link register.
+    let helper = mir_body(&[
+        MirStatement::Assign(0, mir_op(MirBinaryOp::Add(Mode::Wrapping), 0, 1)),
+        MirStatement::Return(MirOperand::Copy(0)),
+    ]);
+    let target = ItemId::from_bits(7);
+    let main = mir_body(&[
+        MirStatement::Call(
+            2,
+            FunctionRef::Function(target, List::empty()),
+            List::new(&[MirOperand::Copy(0), MirOperand::Copy(1)]),
+        ),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let entry = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &main);
+    let callee = mir_fn(&[Ty::I64, Ty::I64], &[], &helper);
+    let program = compile_mir_program(&entry, Vec::from([Callee {
+        item: target,
+        function: &callee,
+    }]));
+    assert_eq!(program, Ok(words(&[
+            // The entry: prologue, the two arguments into X0 and X1, the
+            // call, the result into slot 2, and the return of slot 2.
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE1, 0x07, 0x00, 0xF9, 0xE9, 0x03, 0x40, 0xF9, 0xE0, 0x03, 0x09, 0xAA,
+            0xE9, 0x07, 0x40, 0xF9, 0xE1, 0x03, 0x09, 0xAA, 0x08, 0x00, 0x00, 0x94,
+            0xE9, 0x0B, 0x00, 0xF9, 0xE9, 0x0B, 0x40, 0xF9, 0xE9, 0x03, 0x00, 0xF9,
+            0xE0, 0x03, 0x40, 0xF9, 0xFE, 0x0F, 0x40, 0xF9, 0xFF, 0x83, 0x00, 0x91,
+            0xC0, 0x03, 0x5F, 0xD6,
+            // The callee: prologue, the add into slot 0, the return of
+            // slot 0.
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE1, 0x07, 0x00, 0xF9, 0xE9, 0x03, 0x40, 0xF9, 0xEA, 0x03, 0x09, 0xAA,
+            0xE9, 0x07, 0x40, 0xF9, 0x29, 0x01, 0x0A, 0x8B, 0xE9, 0x03, 0x00, 0xF9,
+            0xE9, 0x03, 0x40, 0xF9, 0xE9, 0x03, 0x00, 0xF9, 0xE0, 0x03, 0x40, 0xF9,
+            0xFE, 0x0F, 0x40, 0xF9, 0xFF, 0x83, 0x00, 0x91, 0xC0, 0x03, 0x5F, 0xD6,
+        ])));
+    // The callee compiled alone is the same code as its part of the
+    // program: sixteen words for the entry, then the callee's fifteen.
+    let whole = program.unwrap();
+    let alone = compile_mir_function(&callee).unwrap();
+    assert_eq!(whole.len(), 31 * 4);
+    assert_eq!(&whole[64..], &alone[..]);
+    // The `bl` lands on the callee's first word: eight words past its own.
+    assert_eq!(&whole[32..36], &words(&[0x08, 0x00, 0x00, 0x94])[..]);
+}
+
+/// A call of `callee` in an entry with two parameters and one variable,
+/// refused with `expected` against a program whose callee list carries the
+/// item of `from_bits`.
+fn refuses_call(callee: FunctionRef<'static>, expected: Refusal) {
+    let helper = mir_body(&[
+        MirStatement::Assign(0, mir_op(MirBinaryOp::Add(Mode::Wrapping), 0, 1)),
+        MirStatement::Return(MirOperand::Copy(0)),
+    ]);
+    let body = mir_body(&[
+        MirStatement::Call(
+            2,
+            callee,
+            List::new(&[MirOperand::Copy(0), MirOperand::Copy(1)]),
+        ),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let entry = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    let callee_fn = mir_fn(&[Ty::I64, Ty::I64], &[], &helper);
+    let program = compile_mir_program(&entry, Vec::from([Callee {
+        item: ItemId::from_bits(7),
+        function: &callee_fn,
+    }]));
+    assert_eq!(program, Err(expected));
+}
+
+#[test]
+fn mir_refuses_callees_it_cannot_name() {
+    // A generic instantiation would need the monomorphization the
+    // baseline does not carry.
+    refuses_call(
+        FunctionRef::Function(ItemId::from_bits(7), List::new(&[GenericArg::Known(0)])),
+        Refusal::UnsupportedCallee,
+    );
+    // A method through a witness, and the two indirect pointers.
+    refuses_call(
+        FunctionRef::Method(GenericArg::Known(0), ItemId::from_bits(7), 0, List::empty()),
+        Refusal::UnsupportedCallee,
+    );
+    refuses_call(
+        FunctionRef::Indirect(MirOperand::Copy(3)),
+        Refusal::UnsupportedCallee,
+    );
+    refuses_call(
+        FunctionRef::IndirectC(MirOperand::Copy(3)),
+        Refusal::UnsupportedCallee,
+    );
+    // An item the callee list does not have.
+    refuses_call(
+        FunctionRef::Function(ItemId::from_bits(9), List::empty()),
+        Refusal::NoSuchFunction,
+    );
+    // Nine arguments do not fit the eight registers.
+    let helper = mir_body(&[
+        MirStatement::Assign(0, mir_op(MirBinaryOp::Add(Mode::Wrapping), 0, 1)),
+        MirStatement::Return(MirOperand::Copy(0)),
+    ]);
+    let nine = List::new(&[
+        MirOperand::Copy(0), MirOperand::Copy(0), MirOperand::Copy(0), MirOperand::Copy(0),
+        MirOperand::Copy(0), MirOperand::Copy(0), MirOperand::Copy(0), MirOperand::Copy(0),
+        MirOperand::Copy(0),
+    ]);
+    let body = mir_body(&[
+        MirStatement::Call(2, FunctionRef::Function(ItemId::from_bits(7), List::empty()), nine),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let entry = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    let callee_fn = mir_fn(&[Ty::I64, Ty::I64], &[], &helper);
+    let program = compile_mir_program(&entry, Vec::from([Callee {
+        item: ItemId::from_bits(7),
+        function: &callee_fn,
+    }]));
+    assert_eq!(program, Err(Refusal::TooManyArguments));
+    // A result slot the entry does not have.
+    let body = mir_body(&[
+        MirStatement::Call(
+            9,
+            FunctionRef::Function(ItemId::from_bits(7), List::empty()),
+            List::new(&[MirOperand::Copy(0), MirOperand::Copy(1)]),
+        ),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let entry = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    let program = compile_mir_program(&entry, Vec::from([Callee {
+        item: ItemId::from_bits(7),
+        function: &callee_fn,
+    }]));
+    assert_eq!(program, Err(Refusal::NoSuchLocal));
+    // A call in a function compiled alone has no program to call into.
+    let body = mir_body(&[
+        MirStatement::Call(
+            2,
+            FunctionRef::Function(ItemId::from_bits(7), List::empty()),
+            List::new(&[MirOperand::Copy(0), MirOperand::Copy(1)]),
+        ),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let entry = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    assert_eq!(compile_mir_function(&entry), Err(Refusal::NoSuchFunction));
 }
 
 #[test]

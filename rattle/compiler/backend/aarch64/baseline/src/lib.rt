@@ -8,7 +8,8 @@
 //! covers, with the same variant and field names as `mir::{Operand, Rvalue,
 //! BinaryOp, UnaryOp, Statement}`: integer locals, constants, the integer
 //! binary and unary operators, assignment, loads and stores through an
-//! address, and a two-armed conditional.
+//! address, a two-armed conditional, and a direct call of another function
+//! of the program, its first eight arguments in X0-X7 and its result in X0.
 //! [`compile_mir_function`] reads the real MIR, `mir::Function`, and lowers
 //! the part of it that the mirror can express onto that mirror before the
 //! same generator runs; everything else it refuses by name.
@@ -42,8 +43,10 @@ use std::vec::Vec;
 
 use mir::{
     BinaryOp as MirBinaryOp, Entry, Function as MirFunction, IntTy, Mode, Operand as MirOperand,
-    Place, Rvalue as MirRvalue, Statement as MirStatement, Ty, UnaryOp as MirUnaryOp,
+    FunctionRef, GenericArg, Place, Rvalue as MirRvalue, Statement as MirStatement, Ty,
+    UnaryOp as MirUnaryOp,
 };
+use base::ItemId;
 
 /// A local variable's index.
 pub type Local = u32;
@@ -265,8 +268,11 @@ pub enum Refusal {
     /// An rvalue the mirror does not have, such as `Construct`, or a place
     /// whose projections need the layout the baseline does not carry.
     UnsupportedRvalue,
-    /// A statement the mirror does not have, such as `Call` or `Cond`.
+    /// A statement the mirror does not have, such as `Loop` or `Abort`.
     UnsupportedStatement,
+    /// A callee the baseline cannot name: a method through a witness, an
+    /// indirect or C function pointer, or a generic instantiation.
+    UnsupportedCallee,
     /// A body that ends without `Return`.
     MissingReturn,
     /// A `Return` that another statement follows.
@@ -328,10 +334,52 @@ pub fn sized(width: u32) -> bool {
 /// and `TruncatingCast` as an integer narrowing, `Assign`, a `Load` or a
 /// `Store` whose place is a bare dereference of an address the function has
 /// (an integer or a pointer of up to 64 bits, loaded and stored at its own
-/// width), and an `AddressOf` of such a place, which is the address itself.
-/// Every other rvalue, statement, type or entry is a [`Refusal`], never a
-/// guess.
+/// width), an `AddressOf` of such a place, which is the address itself, and
+/// a `Call` of a direct item the program has, its first eight arguments in
+/// X0-X7 and its result in the local. A callee by itself has no program to
+/// call into, so [`compile_mir_function`] refuses every call as
+/// `NoSuchFunction`; [`compile_mir_program`] carries the program. Every
+/// other rvalue, statement, type or entry is a [`Refusal`], never a guess.
 pub fn compile_mir_function(function: &MirFunction<'_>) -> Result<Vec<u8>, Refusal> {
+    compile(&mir_function(function, &[])?)
+}
+
+/// A direct callee of a real-MIR program: the item its callers' `Call`
+/// statements name, and the function compiled in the program slot after
+/// the entry point.
+#[derive(Debug, Clone, Copy)]
+pub struct Callee<'a> {
+    pub item: ItemId,
+    pub function: &'a MirFunction<'a>,
+}
+
+/// Compiles an entry function of the real MIR together with the direct
+/// callees its `Call` statements reach: the entry is function 0 of the
+/// program and each callee fills the next slot in the order given. A call
+/// names its target by the item and passes up to eight arguments in X0-X7;
+/// the callee's result lands in the local, from X0. A callee that is a
+/// method through a witness, an indirect or C pointer, or a generic
+/// instantiation is [`Refusal::UnsupportedCallee`], and an item no callee
+/// of the list has is [`Refusal::NoSuchFunction`].
+pub fn compile_mir_program(
+    entry: &MirFunction<'_>,
+    callees: &[Callee<'_>],
+) -> Result<Vec<u8>, Refusal> {
+    let mut targets = Vec::new();
+    for position in 0..callees.len() {
+        targets.push((callees[position].item, (position + 1) as u32));
+    }
+    let mut functions = Vec::new();
+    functions.push(mir_function(entry, &targets)?);
+    for position in 0..callees.len() {
+        functions.push(mir_function(callees[position].function, &targets)?);
+    }
+    compile_program(&Program { functions: functions })
+}
+
+/// The mirror [`Function`] a real function lowers onto, with `targets`
+/// naming the item of each function the program has besides this one.
+fn mir_function(function: &MirFunction<'_>, targets: &[(ItemId, u32)]) -> Result<Function, Refusal> {
     let params = function.parameters.len();
     if params > 8 {
         return Err(Refusal::TooManyParameters);
@@ -374,13 +422,51 @@ pub fn compile_mir_function(function: &MirFunction<'_>) -> Result<Vec<u8>, Refus
                     body.push(Statement::StoreSized(width, address, value));
                 }
             }
+            MirStatement::Call(local, callee, arguments) => {
+                if arguments.len() > 8 {
+                    return Err(Refusal::TooManyArguments);
+                }
+                if local >= locals {
+                    return Err(Refusal::NoSuchLocal);
+                }
+                let index = match callee {
+                    FunctionRef::Function(item, generics) => {
+                        // A generic instantiation would need the
+                        // monomorphization the baseline does not carry.
+                        if generics.len() != 0 {
+                            return Err(Refusal::UnsupportedCallee);
+                        }
+                        let mut found = None;
+                        let mut position = 0;
+                        while position < targets.len() {
+                            if targets[position].0 == item {
+                                found = Some(targets[position].1);
+                                position = targets.len();
+                            } else {
+                                position += 1;
+                            }
+                        }
+                        match found {
+                            Some(index) => index,
+                            None => return Err(Refusal::NoSuchFunction),
+                        }
+                    }
+                    _ => return Err(Refusal::UnsupportedCallee),
+                };
+                let mut given = Vec::new();
+                let mut rest = arguments.clone();
+                while let Some(argument) = rest.next() {
+                    given.push(mir_operand(argument, locals)?);
+                }
+                body.push(Statement::Call(local as Local, index, given));
+            }
             _ => return Err(Refusal::UnsupportedStatement),
         }
     }
     if !returned {
         return Err(Refusal::MissingReturn);
     }
-    compile(&Function {
+    Ok(Function {
         params: params as u8,
         locals,
         body,
