@@ -9302,6 +9302,49 @@ pub fn fadd_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x0E20_D400, rd, rn, rm)
 }
 
+// The half-register FP16 arithmetic cells, v8.2's FEAT_FP16. Each
+// assembles only under `-mattr=+fullfp16`.
+
+/// Encodes `FADD Vd.8H, Vn.8H, Vm.8H`.
+pub fn fadd_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4E40_1400, rd, rn, rm)
+}
+
+/// Encodes `FSUB Vd.8H, Vn.8H, Vm.8H`.
+pub fn fsub_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EC0_1400, rd, rn, rm)
+}
+
+/// Encodes `FMUL Vd.8H, Vn.8H, Vm.8H`.
+pub fn fmul_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E40_1C00, rd, rn, rm)
+}
+
+/// Encodes `FMLA Vd.8H, Vn.8H, Vm.8H`.
+pub fn fmla_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4E40_0C00, rd, rn, rm)
+}
+
+/// Encodes `FMLS Vd.8H, Vn.8H, Vm.8H`.
+pub fn fmls_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EC0_0C00, rd, rn, rm)
+}
+
+/// Encodes `FRINTN Vd.8H, Vn.8H`, rounding to nearest, ties to even.
+pub fn frintn_8h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4E79_8800, 0x4E79_8800, true, rd, rn)
+}
+
+/// Encodes `FRINTP Vd.8H, Vn.8H`, rounding toward plus infinity.
+pub fn frintp_8h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4EF9_8800, 0x4EF9_8800, true, rd, rn)
+}
+
+/// Encodes `FRINTM Vd.8H, Vn.8H`, rounding toward minus infinity.
+pub fn frintm_8h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    fp_convert(0x4E79_9800, 0x4E79_9800, true, rd, rn)
+}
+
 /// Encodes `FSUB Vd.2S, Vn.2S, Vm.2S`.
 pub fn fsub_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x0EA0_D400, rd, rn, rm)

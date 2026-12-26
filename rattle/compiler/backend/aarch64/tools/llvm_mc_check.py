@@ -2452,6 +2452,38 @@ def sqrdmlah_8h(rd, rn, rm):
 def sqrdmlah_2s(rd, rn, rm):
     return _vec3(0x2E808400, rd, rn, rm)
 
+def fadd_8h(rd, rn, rm):
+    return _vec3(0x4E401400, rd, rn, rm)
+
+
+def fsub_8h(rd, rn, rm):
+    return _vec3(0x4EC01400, rd, rn, rm)
+
+
+def fmul_8h(rd, rn, rm):
+    return _vec3(0x6E401C00, rd, rn, rm)
+
+
+def fmla_8h(rd, rn, rm):
+    return _vec3(0x4E400C00, rd, rn, rm)
+
+
+def fmls_8h(rd, rn, rm):
+    return _vec3(0x4EC00C00, rd, rn, rm)
+
+
+def frintn_8h(rd, rn):
+    return _fconv(0x4E798800, 0x4E798800, True, rd, rn)
+
+
+def frintp_8h(rd, rn):
+    return _fconv(0x4EF98800, 0x4EF98800, True, rd, rn)
+
+
+def frintm_8h(rd, rn):
+    return _fconv(0x4E799800, 0x4E799800, True, rd, rn)
+
+
 def crc32b_w(rd, rn, rm):
     return le(0x1AC24000 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
 
@@ -7376,6 +7408,8 @@ MODEL = {f.__name__: f for f in (
     crc32b_w, crc32h_w, crc32w_w, crc32x_x,
     frint32z_4s, frint32x_4s, frint64z_4s, frint64z_2d,
     sqrdmlah_s, sqrdmlsh_s, sdot_2s, sdot_4s, udot_2s, udot_4s,
+    fadd_8h, fsub_8h, fmul_8h, fmla_8h, fmls_8h,
+    frintn_8h, frintp_8h, frintm_8h,
     ld1_2s_post_imm, st1_2s_post_imm, ld1_1d_post_x,
     ld1r_16b_post_imm, ld1r_4s_post_imm, ld1r_2d_post_x,
     ld1_lane_b_post_imm, st1_lane_b_post_imm, ld1_lane_h_post_imm, st1_lane_d_post_imm,
@@ -8650,6 +8684,12 @@ def asm(name: str, a: list) -> str | None:
         return f"udot v{a[0]}.2s, v{a[1]}.8b, v{a[2]}.8b"
     if name == "udot_4s":
         return f"udot v{a[0]}.4s, v{a[1]}.16b, v{a[2]}.16b"
+    if name in ("fadd_8h", "fsub_8h", "fmul_8h", "fmla_8h", "fmls_8h"):
+        mn = name.split("_")[0]
+        return f"{mn} v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+    if name in ("frintn_8h", "frintp_8h", "frintm_8h"):
+        mn, arr = name.rsplit("_", 1)
+        return f"{mn} v{a[0]}.{arr}, v{a[1]}.{arr}"
     if name == "ld1_2s_post_imm":
         return f"ld1 {{v{a[0]}.2s}}, [x{a[1]}], #8"
     if name == "st1_2s_post_imm":
@@ -11541,7 +11581,7 @@ def assemble(llvm_mc: str, triple: str, line: str, many: bool = False) -> list[i
     # -mattr=+lse is required to assemble the LSE atomic instructions, and
     # -mattr=+bf16 the BF16 matrix multiply.
     proc = subprocess.run([llvm_mc, f"-triple={triple}", "-show-encoding",
-                           "-mattr=+lse,+bf16,+crypto,+rdm,+crc,+dotprod,+fptoint"],
+                           "-mattr=+lse,+bf16,+crypto,+rdm,+crc,+dotprod,+fptoint,+fullfp16"],
                           input=line + "\n", capture_output=True, text=True)
     found = re.findall(r"encoding[:=] ?\[(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+), ?(0x[0-9a-f]+)\]", proc.stdout)
     if proc.returncode != 0 or not found:
