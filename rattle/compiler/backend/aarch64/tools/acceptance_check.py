@@ -169,6 +169,23 @@ def main() -> int:
         STEPS.append(("audit numbers match the darwin table", not darwin_drift))
         if darwin_drift:
             print("[FAIL] audit numbers match the darwin table:", darwin_drift)
+        # The word counts: every leaf whose README row carries a number
+        # must agree with the audit's count. The trampoline and the
+        # hello entries live outside the tables, so only rows found by
+        # name are compared — the leaf-name check above guarantees the
+        # names exist somewhere.
+        audit_words = {}
+        for m in re.finditer(r"PASS (\S+) words: (\d+) / ", runtime.stdout):
+            audit_words[m.group(1)] = int(m.group(2))
+        word_drift = []
+        for label, words in audit_words.items():
+            row_name = label + "_leaf"
+            row = re.search(r"\| `" + row_name + r"` \| ([^|]+) \| (\d+) \|", readme)
+            if row and int(row.group(2)) != words:
+                word_drift.append((row_name, words, int(row.group(2))))
+        STEPS.append(("README word counts match the audit", not word_drift))
+        if word_drift:
+            print("[FAIL] README word counts match the audit:", word_drift)
 
 
     failed = [name for name, ok in STEPS if not ok]

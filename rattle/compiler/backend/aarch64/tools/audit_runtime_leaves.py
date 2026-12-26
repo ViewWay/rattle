@@ -31,9 +31,9 @@ def leaf(name, seq, n, append=True):
     return ok
 total = fails = 0
 passthrough = {"getpid": 172, "gettid": 178, "sched_yield": 124, "brk": 214,
-               "munmap": 215, "execve": 221, "mmap": 222, "getrandom": 278, "clock_monotonic": 113,
+               "munmap": 215, "execve": 221, "mmap": 222, "getrandom": 278,
                "close": 57, "read": 63, "openat": 56, "futex": 98, "raw_clone": 220,
-               "signals_block": 135, "write": 64}
+               "write": 64}
 for name, num in sorted(passthrough.items()):
     total += 1
     if not leaf(name, [movz(8, num), "svc #0"], 3):
@@ -41,6 +41,12 @@ for name, num in sorted(passthrough.items()):
 def mov(rd, rm): return "mov x%d, x%d" % (rd, rm)
 total += 1
 total += 1
+total += 1
+if not leaf("clock_monotonic", [movz(0, 1), movz(8, 113), "svc #0"], 4):
+    fails += 1
+total += 1
+if not leaf("signals_block", [movz(8, 135), movz(1, 0), movz(2, 0), movz(3, 8), "svc #0"], 6):
+    fails += 1
 if not leaf("syscall6", ["mov x8, x0", "mov x0, x1", "mov x1, x2", "mov x2, x3",
                          "mov x3, x4", "mov x4, x5", "mov x5, x6", "svc #0"], 9):
     fails += 1
