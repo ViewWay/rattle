@@ -2024,6 +2024,74 @@ def st1_4s_post_imm(rt, rn):
     return _ldst1_post_imm(0x4C007800, rt, rn)
 
 
+def ld1_2s_post_imm(rt, rn):
+    return _ldst1_post_imm(0x0C407800, rt, rn)
+
+
+def st1_2s_post_imm(rt, rn):
+    return _ldst1_post_imm(0x0C007800, rt, rn)
+
+
+def ld1_1d_post_x(rt, rn, rm):
+    if rm > 31 or rt > 31 or rn > 31:
+        return None
+    return le(0x0C407C00 | 0x800000 | (rm << 16) | (rn << 5) | rt)
+
+
+def ld1r_16b_post_imm(rt, rn):
+    return _ldst1_post_imm(0x4DC0C000, rt, rn)
+
+
+def ld1r_4s_post_imm(rt, rn):
+    return _ldst1_post_imm(0x4DC0C800, rt, rn)
+
+
+def ld1r_2d_post_x(rt, rn, rm):
+    if rm > 31 or rt > 31 or rn > 31:
+        return None
+    return le(0x4DC0CC00 | 0x800000 | (rm << 16) | (rn << 5) | rt)
+
+
+def _lane_post(load, base, span, lane, rt, rn, size_imm):
+    if rt > 30 or rn > 31 or lane >= (1 << (span + 1)):
+        return None
+    top = 0x40000000 if lane >= (1 << span) else 0
+    low = (lane & ((1 << span) - 1)) << (13 - span)
+    return le(base | top | low | (0x1F << 16) | (rn << 5) | rt)
+
+
+def ld1_lane_b_post_imm(rt, rn, lane):
+    return _lane_post(1, 0x0DC00000, 3, lane, rt, rn, 1)
+
+
+def st1_lane_b_post_imm(rt, rn, lane):
+    return _lane_post(0, 0x0D800000, 3, lane, rt, rn, 1)
+
+
+def ld1_lane_h_post_imm(rt, rn, lane):
+    return _lane_post(1, 0x0DC04000, 2, lane, rt, rn, 2)
+
+
+def st1_lane_d_post_imm(rt, rn, lane):
+    return _lane_post(0, 0x0D808400, 0, lane, rt, rn, 8)
+
+
+def ldnp_2d(rt, rt2, rn):
+    return le(0x6C400000 | (rt2 << 10) | (rn << 5) | rt) if reg(rt, rt2, rn) else None
+
+
+def ldnp_2q(rt, rt2, rn):
+    return le(0xAC400000 | (rt2 << 10) | (rn << 5) | rt) if reg(rt, rt2, rn) else None
+
+
+def stnp_2s(rt, rt2, rn):
+    return le(0x2C000000 | (rt2 << 10) | (rn << 5) | rt) if reg(rt, rt2, rn) else None
+
+
+def stnp_2d(rt, rt2, rn):
+    return le(0x6C000000 | (rt2 << 10) | (rn << 5) | rt) if reg(rt, rt2, rn) else None
+
+
 def ld2_16b(rt, rn):
     if rt > 30 or rn > 31:
         return None
@@ -7249,6 +7317,10 @@ MODEL = {f.__name__: f for f in (
     uzp1_16b, uzp1_8h, uzp1_2s, uzp2_16b, uzp2_4h, uzp2_8h, uzp2_2s,
     tbl_8b_16b_1reg, tbl_8b_16b_2reg, tbl_8b_16b_3reg, tbl_8b_16b_4reg, tbx_8b_16b_1reg, tbx_8b_16b_2reg, tbx_8b_16b_3reg, tbx_8b_16b_4reg,
     dup_16b_w, dup_8h_w, dup_4h_w, dup_2s_w, dup_8b_w, dup_2d_x, ins_vv_1b, ins_vv_2h,
+    ld1_2s_post_imm, st1_2s_post_imm, ld1_1d_post_x,
+    ld1r_16b_post_imm, ld1r_4s_post_imm, ld1r_2d_post_x,
+    ld1_lane_b_post_imm, st1_lane_b_post_imm, ld1_lane_h_post_imm, st1_lane_d_post_imm,
+    ldnp_2d, ldnp_2q, stnp_2s, stnp_2d,
     addp_2d, addp_8h, uaddlp_8h_16b,
     ld1r_8h, ld1r_2s, ld1r_2d, ld2r_16b, ld2r_8h, ld2r_2d, ld3r_16b, ld3r_8h, ld3r_4s, ld3r_2d, ld4r_16b, ld4r_8h, ld4r_4s, ld4r_2d,
     ld2_8h, ld3_8b, ld3_16b, ld3_4h, ld3_8h, ld3_2s, ld3_4s, ld3_2d, ld4_8b, ld4_16b, ld4_4h, ld4_8h, ld4_2s, ld4_4s, ld4_2d, st1_8b, st1_8h, st1_2s, st1_2d, st2_8h,
@@ -8491,6 +8563,34 @@ def asm(name: str, a: list) -> str | None:
         return f"dup v{a[0]}.2D, x{a[1]}"
     if name == "ins_vv_1b":
         return f"ins v{a[0]}.b[{a[2]}], v{a[1]}.b[{a[3]}]"
+    if name == "ld1_2s_post_imm":
+        return f"ld1 {{v{a[0]}.2s}}, [x{a[1]}], #8"
+    if name == "st1_2s_post_imm":
+        return f"st1 {{v{a[0]}.2s}}, [x{a[1]}], #8"
+    if name == "ld1_1d_post_x":
+        return f"ld1 {{v{a[0]}.1d}}, [x{a[1]}], x{a[2]}"
+    if name == "ld1r_16b_post_imm":
+        return f"ld1r {{v{a[0]}.16b}}, [x{a[1]}], #1"
+    if name == "ld1r_4s_post_imm":
+        return f"ld1r {{v{a[0]}.4s}}, [x{a[1]}], #4"
+    if name == "ld1r_2d_post_x":
+        return f"ld1r {{v{a[0]}.2d}}, [x{a[1]}], x{a[2]}"
+    if name == "ld1_lane_b_post_imm":
+        return f"ld1 {{ v{a[0]}.b }}[{a[2]}], [x{a[1]}], #1"
+    if name == "st1_lane_b_post_imm":
+        return f"st1 {{ v{a[0]}.b }}[{a[2]}], [x{a[1]}], #1"
+    if name == "ld1_lane_h_post_imm":
+        return f"ld1 {{ v{a[0]}.h }}[{a[2]}], [x{a[1]}], #2"
+    if name == "st1_lane_d_post_imm":
+        return f"st1 {{ v{a[0]}.d }}[{a[2]}], [x{a[1]}], #8"
+    if name == "ldnp_2d":
+        return f"ldnp d{a[0]}, d{a[1]}, [x{a[2]}]"
+    if name == "ldnp_2q":
+        return f"ldnp q{a[0]}, q{a[1]}, [x{a[2]}]"
+    if name == "stnp_2s":
+        return f"stnp s{a[0]}, s{a[1]}, [x{a[2]}]"
+    if name == "stnp_2d":
+        return f"stnp d{a[0]}, d{a[1]}, [x{a[2]}]"
     if name == "ins_vv_2h":
         return f"ins v{a[0]}.h[{a[2]}], v{a[1]}.h[{a[3]}]"
     if name == "suqadd_b":

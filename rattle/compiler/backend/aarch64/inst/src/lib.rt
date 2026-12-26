@@ -1581,6 +1581,21 @@ pub fn st1_4s_post_imm(rt: u8, rn: u8) -> Option<[u8; 4]> {
     ldst1_post_imm(0x4C00_7800, rt, rn)
 }
 
+/// Encodes `LD1 {Vt.2S}, [Xn], #8`.
+pub fn ld1_2s_post_imm(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    ldst1_post_imm(0x0C40_7800, rt, rn)
+}
+
+/// Encodes `ST1 {Vt.2S}, [Xn], #8`.
+pub fn st1_2s_post_imm(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    ldst1_post_imm(0x0C00_7800, rt, rn)
+}
+
+/// Encodes `LD1 {Vt.1D}, [Xn], Xm`, stepping the base by `Xm`.
+pub fn ld1_1d_post_x(rt: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    ldst1_post(0x0C40_7C00, rm, rt, rn)
+}
+
 /// Encodes `LD2 {Vt.16B, V(t+1).16B}, [Xn]`, de-interleaving even and odd.
 pub fn ld2_16b(rt: u8, rn: u8) -> Option<[u8; 4]> {
     if rt > 30 || rn > 31 {
@@ -2861,6 +2876,21 @@ pub fn ld1r_4h(rt: u8, rn: u8) -> Option<[u8; 4]> {
 /// Encodes `LD1R {Vt.4S}, [Xn]`, one word to every lane.
 pub fn ld1r_4s(rt: u8, rn: u8) -> Option<[u8; 4]> {
     replicate(0x4D40_C800, rt, rn, 0)
+}
+
+/// Encodes `LD1R {Vt.16B}, [Xn], #16`.
+pub fn ld1r_16b_post_imm(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    ldst1_post_imm(0x4DC0_C000, rt, rn)
+}
+
+/// Encodes `LD1R {Vt.4S}, [Xn], #4`.
+pub fn ld1r_4s_post_imm(rt: u8, rn: u8) -> Option<[u8; 4]> {
+    ldst1_post_imm(0x4DC0_C800, rt, rn)
+}
+
+/// Encodes `LD1R {Vt.2D}, [Xn], Xm`, stepping the base by `Xm`.
+pub fn ld1r_2d_post_x(rt: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    ldst1_post(0x4DC0_CC00, rm, rt, rn)
 }
 
 /// Encodes `LD2R {Vt.4S, V(t+1).4S}, [Xn]`, alternating word lanes.
@@ -7127,6 +7157,85 @@ pub fn st4_lane_d(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
     let word = 0x0D20_A400 | (((lane >> 1) as u32) << 12)
         | (((lane & 1) as u32) << 30) | ((rn as u32) << 5) | rt as u32;
     Some(word.to_le_bytes())
+}
+
+// The single-lane loads and stores with writeback. The post-index step
+// turns on bit 23 and puts 31 in the Rm field, meaning "step by the lane
+// element's size"; the lane index keeps its tsz split.
+
+/// Encodes `LD1 {Vt.B[lane]}, [Xn], #1`; `lane` is 0..=15.
+pub fn ld1_lane_b_post_imm(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 || lane > 15 {
+        return None;
+    }
+    let word = 0x0DC0_0000 | (((lane & 7) as u32) << 10) | (((lane >> 3) as u32) << 30)
+        | (0x1F << 16) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `ST1 {Vt.B[lane]}, [Xn], #1`; `lane` is 0..=15.
+pub fn st1_lane_b_post_imm(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 || lane > 15 {
+        return None;
+    }
+    let word = 0x0D80_0000 | (((lane & 7) as u32) << 10) | (((lane >> 3) as u32) << 30)
+        | (0x1F << 16) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `LD1 {Vt.H[lane]}, [Xn], #2`; `lane` is 0..=7.
+pub fn ld1_lane_h_post_imm(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 || lane > 7 {
+        return None;
+    }
+    let word = 0x0DC0_4000 | (((lane >> 1) as u32) << 12) | (((lane & 1) as u32) << 11)
+        | (((lane >> 2) as u32) << 30) | (0x1F << 16) | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+/// Encodes `ST1 {Vt.D[lane]}, [Xn], #8`; `lane` is 0..=1.
+pub fn st1_lane_d_post_imm(rt: u8, rn: u8, lane: u8) -> Option<[u8; 4]> {
+    if rt > 30 || rn > 31 || lane > 1 {
+        return None;
+    }
+    let word = 0x0D80_8400 | (((lane & 1) as u32) << 30) | (0x1F << 16)
+        | ((rn as u32) << 5) | rt as u32;
+    Some(word.to_le_bytes())
+}
+
+// The non-temporal vector pairs. No writeback form exists, so the base
+// stands still; D sets the 0x6C byte and Q the 0xAC one.
+
+/// Encodes `LDNP Vt.D, V(t+1).D, [Xn]`.
+pub fn ldnp_2d(rt: u8, rt2: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 31 || rt2 > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x6C40_0000 | ((rt2 as u32) << 10) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `LDNP Vt.Q, V(t+1).Q, [Xn]`.
+pub fn ldnp_2q(rt: u8, rt2: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 31 || rt2 > 31 || rn > 31 {
+        return None;
+    }
+    Some((0xAC40_0000 | ((rt2 as u32) << 10) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `STNP Vt.S, V(t+1).S, [Xn]`.
+pub fn stnp_2s(rt: u8, rt2: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 31 || rt2 > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x2C00_0000 | ((rt2 as u32) << 10) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
+}
+
+/// Encodes `STNP Vt.D, V(t+1).D, [Xn]`.
+pub fn stnp_2d(rt: u8, rt2: u8, rn: u8) -> Option<[u8; 4]> {
+    if rt > 31 || rt2 > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x6C00_0000 | ((rt2 as u32) << 10) | ((rn as u32) << 5) | rt as u32).to_le_bytes())
 }
 
 // The byte and halfword single-element lane access across two to
