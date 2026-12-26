@@ -1025,7 +1025,7 @@ fn applies_the_addressing_trio() {
         &[(0x0, 0x1_0000_42C0, 0)],
     );
     // 0x42C0 & 0xFFF = 0x2C0 = imm12 → bits 10..21.
-    assert_eq!(out[0..4], [0x08, 0x0B, 0x00, 0x91]);
+    assert_eq!(out[0..4], [0x08, 0x00, 0x0B, 0x91]);
     // CALL26: a call at 0x100 to 0x35C carries imm26 = 0x97.
     let bl = [0x00u8, 0x00, 0x00, 0x94];
     let out = apply_call26(
@@ -1064,7 +1064,7 @@ fn dispatches_relocations_by_type() {
     let out = apply_relocation(
         code.clone(), 0x1_0000_0000, 0, R_AARCH64_ADD_ABS_LO12_NC, 0x1_0000_42C0, 0,
     );
-    assert_eq!(out[0..4], [0x08, 0x0B, 0x00, 0x91]);
+    assert_eq!(out[0..4], [0x08, 0x00, 0x0B, 0x91]);
     let out = apply_relocation(
         code.clone(), 0x1_0000_0000, 0, R_AARCH64_CALL26, 0x1_0000_009C, 0,
     );
