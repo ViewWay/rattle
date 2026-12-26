@@ -11,8 +11,9 @@ use super::{
     int128_argument_registers, stack_int128_argument_offset, callee_saved, composite_by_reference,
     passed_composite_size, red_zone_bytes, reserves_platform_register, stack_argument_alignment,
     aligns_register_pairs, caller_extends_narrow_arguments, variadic_arguments, Platform, Variadic,
-    FIRST_CALLEE_SAVED, FRAME_POINTER_REGISTER, INDIRECT_RESULT_REGISTER, LAST_CALLEE_SAVED,
-    LINK_REGISTER, PLATFORM_REGISTER, COMPOSITE_IN_REGISTERS_MAX,
+    round_up, member_alignment, member_offsets, member_size, long_double_layout, MemberField,
+    MAX_MEMBER_ALIGNMENT, FIRST_CALLEE_SAVED, FRAME_POINTER_REGISTER, INDIRECT_RESULT_REGISTER,
+    LAST_CALLEE_SAVED, LINK_REGISTER, PLATFORM_REGISTER, COMPOSITE_IN_REGISTERS_MAX,
 };
 
 #[test]
@@ -178,4 +179,116 @@ fn places_int128_arguments_in_even_register_pairs() {
     assert_eq!(stack_int128_argument_offset(8), Some(0));
     assert_eq!(stack_int128_argument_offset(9), Some(16));
     assert_eq!(stack_int128_argument_offset(10), Some(16));
+}
+
+#[test]
+fn rounds_numbers_up_to_a_multiple_of_the_alignment() {
+    // The semantics' round_up: the padding is (align - n % align) % align.
+    assert_eq!(round_up(0, 8), Some(0));
+    assert_eq!(round_up(1, 8), Some(8));
+    assert_eq!(round_up(8, 8), Some(8));
+    assert_eq!(round_up(5, 2), Some(6));
+    assert_eq!(round_up(4_294_967_280, 16), Some(4_294_967_280));
+    assert_eq!(round_up(4_294_967_281, 16), None);
+    assert_eq!(round_up(1, 0), None);
+}
+
+#[test]
+fn places_members_in_declaration_order_with_their_own_alignment() {
+    // clang --target=aarch64-linux-gnu probes with offsetof and
+    // _Static_assert (2026-12-26):
+    //   struct { char c; int i; short s; }    -> i at 4, s at 8
+    //   struct { char a; char b; short s; char d; } -> d at 4, size 6
+    //   struct { char c; double d; }          -> d at 8, size 16
+    let char_int_short = [
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 4, align: 4 },
+        MemberField { size: 2, align: 2 },
+    ];
+    let offsets = member_offsets(&char_int_short).expect("layout");
+    assert_eq!(offsets.as_slice(), &[0, 4, 8]);
+    assert_eq!(member_size(&char_int_short), Some(12));
+
+    let chars_short_char = [
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 2, align: 2 },
+        MemberField { size: 1, align: 1 },
+    ];
+    assert_eq!(member_offsets(&chars_short_char).expect("layout").as_slice(),
+               &[0, 1, 2, 4]);
+    assert_eq!(member_size(&chars_short_char), Some(6));
+
+    let char_double = [
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 8, align: 8 },
+    ];
+    assert_eq!(member_offsets(&char_double).expect("layout").as_slice(), &[0, 8]);
+    assert_eq!(member_size(&char_double), Some(16));
+}
+
+#[test]
+fn a_trailing_member_leaves_no_padding_it_does_not_ask_for() {
+    // struct { uint32x4_t v; char c; } -> c at 16, size 32: the size is
+    // rounded to the whole composite's alignment, not the member's end.
+    // struct { char c; short s; } -> s at 2, size 4.
+    let vector_char = [
+        MemberField { size: 16, align: 16 },
+        MemberField { size: 1, align: 1 },
+    ];
+    assert_eq!(member_offsets(&vector_char).expect("layout").as_slice(), &[0, 16]);
+    assert_eq!(member_size(&vector_char), Some(32));
+
+    let char_short = [
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 2, align: 2 },
+    ];
+    assert_eq!(member_offsets(&char_short).expect("layout").as_slice(), &[0, 2]);
+    assert_eq!(member_size(&char_short), Some(4));
+}
+
+#[test]
+fn a_composites_alignment_is_its_largest_members_and_at_least_one() {
+    assert_eq!(MAX_MEMBER_ALIGNMENT, 16);
+    assert_eq!(member_alignment(&[]), 1);
+    let bytes = [MemberField { size: 1, align: 1 }, MemberField { size: 1, align: 1 }];
+    assert_eq!(member_alignment(&bytes), 1);
+    let mixed = [
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 4, align: 4 },
+        MemberField { size: 8, align: 8 },
+    ];
+    assert_eq!(member_alignment(&mixed), 8);
+    let vector = [MemberField { size: 16, align: 16 }];
+    assert_eq!(member_alignment(&vector), 16);
+}
+
+#[test]
+fn a_member_without_an_alignment_has_no_placement() {
+    let fields = [MemberField { size: 1, align: 0 }];
+    assert_eq!(member_offsets(&fields), None);
+    assert_eq!(member_size(&fields), None);
+}
+
+#[test]
+fn long_double_is_128_bit_on_linux_and_64_bit_elsewhere() {
+    // clang probes across the three aarch64 triples (2026-12-26): Linux
+    // keeps the 128-bit container, Darwin and Windows keep 64 bits.
+    assert_eq!(long_double_layout(Platform::Linux), (16, 16));
+    assert_eq!(long_double_layout(Platform::Macos), (8, 8));
+    assert_eq!(long_double_layout(Platform::Windows), (8, 8));
+    // The 128-bit container then sits at 16 in { char, long double },
+    // size 32; the 64-bit one at 8, size 16.
+    let char_ld_linux = [
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 16, align: 16 },
+    ];
+    assert_eq!(member_offsets(&char_ld_linux).expect("layout").as_slice(), &[0, 16]);
+    assert_eq!(member_size(&char_ld_linux), Some(32));
+    let char_ld_darwin = [
+        MemberField { size: 1, align: 1 },
+        MemberField { size: 8, align: 8 },
+    ];
+    assert_eq!(member_offsets(&char_ld_darwin).expect("layout").as_slice(), &[0, 8]);
+    assert_eq!(member_size(&char_ld_darwin), Some(16));
 }

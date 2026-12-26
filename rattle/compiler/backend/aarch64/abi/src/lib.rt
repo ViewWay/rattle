@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! AAPCS64 register assignments and stack alignment for the first scalar
-//! code-generation slice, and the rules that differ per operating system
-//! (`platforms`). Not yet modelled: argument classification beyond integer
-//! scalars and composites by size, floating-point argument placement, and
-//! full function-call lowering.
+//! code-generation slice, the rules that differ per operating system
+//! (`platforms`), and member layout: where a composite's members sit, its
+//! whole size and alignment (`member_offsets`, `member_size` and
+//! `member_alignment`, the placement the x86-64 `abi/layout` crate and the
+//! semantics' `Layout.Rules.antt` describe). Not yet modelled: full
+//! function-call lowering.
 //!
 //! Checked against the ARM AAPCS64 specification (ARM-software/abi-aa,
 //! `aapcs64/aapcs64.rst`) on 2026-12-22: "The first eight registers, r0-r7,
@@ -15,6 +17,14 @@
 //! next stacked argument address (NSAA) is set to the current stack-pointer
 //! value (SP)", and each stacked argument "is rounded up to the nearest
 //! multiple of 8 bytes".
+//!
+//! Member placement was checked against clang on 2026-12-26 across the
+//! three aarch64 triples with `offsetof` and `_Static_assert` probes
+//! (structs of chars, shorts, ints, doubles, 128-bit vectors, 128-bit
+//! integers and `long double`): every offset, size and alignment the tests
+//! pin matches. One fact differs per operating system, and the probes
+//! confirmed it: Linux keeps `long double` at 128 bits (16-byte alignment),
+//! while Darwin and Windows keep 64 bits (8-byte alignment, as `double`).
 
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
@@ -301,4 +311,76 @@ pub fn stack_int128_argument_offset(index: u32) -> Option<u32> {
     let slots = index.checked_sub(8)?;
     let aligned = slots.checked_add(slots % 2)?;
     Some(aligned.checked_mul(8)?)
+}
+
+/// The largest natural alignment a basic data type has: 16 bytes, the
+/// 128-bit vector's (and Linux's `long double`'s).
+pub const MAX_MEMBER_ALIGNMENT: u32 = 16;
+
+/// One member of a composite whose layout is being placed: the member's
+/// size and natural alignment, in bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemberField {
+    pub size: u32,
+    pub align: u32,
+}
+
+/// Rounds `n` up to a multiple of `align`, the semantics' `round_up`
+/// (`RattleLanguage.Layout.Rules`). Returns `None` when `align` is 0 or
+/// the result does not fit in `u32`.
+pub fn round_up(n: u32, align: u32) -> Option<u32> {
+    let remainder = n.checked_rem(align)?;
+    let padding = (align - remainder) % align;
+    n.checked_add(padding)
+}
+
+/// A composite's alignment: the largest of its members' natural
+/// alignments, and at least 1. AAPCS64: a composite "is the maximum
+/// alignment of any of its members"; the empty composite is a byte.
+pub fn member_alignment(fields: &[MemberField]) -> u32 {
+    let mut align = 1;
+    for field in fields {
+        if field.align > align {
+            align = field.align;
+        }
+    }
+    align
+}
+
+/// Each member's byte offset, in declaration order: a member starts at
+/// the cursor rounded up to its own alignment, and the cursor then moves
+/// past it. This is the placement the semantics' `place_fields` does, and
+/// the same on Linux, macOS and Windows. Returns `None` when a member has
+/// no alignment, or the end no longer fits in `u32`.
+pub fn member_offsets(fields: &[MemberField]) -> Option<Vec<u32>> {
+    let mut cursor = 0;
+    let mut offsets = Vec::new();
+    for field in fields {
+        let offset = round_up(cursor, field.align)?;
+        offsets.push(offset);
+        cursor = offset.checked_add(field.size)?;
+    }
+    Some(offsets)
+}
+
+/// A composite's size: where its members end, rounded up to the whole
+/// composite's alignment, so a value array stays aligned. AAPCS64: a
+/// composite's size "is a multiple of its alignment".
+pub fn member_size(fields: &[MemberField]) -> Option<u32> {
+    let mut cursor = 0;
+    for field in fields {
+        let offset = round_up(cursor, field.align)?;
+        cursor = offset.checked_add(field.size)?;
+    }
+    round_up(cursor, member_alignment(fields))
+}
+
+/// The size and natural alignment of `long double`, which the operating
+/// systems do not agree on: Linux keeps the 128-bit container (16-byte
+/// alignment), Darwin and Windows keep 64 bits, as `double`.
+pub fn long_double_layout(platform: Platform) -> (u32, u32) {
+    match platform {
+        Platform::Linux => (16, 16),
+        Platform::Macos | Platform::Windows => (8, 8),
+    }
 }

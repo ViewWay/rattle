@@ -45,11 +45,13 @@ Sources:
 | Red zone below SP | None in the standard | "The 16-byte area immediately below the current stack pointer is reserved for use by analysis and dynamic patching scenarios" | "The ARM64 red zone consists of the 128 bytes immediately below the stack pointer" |
 | Large frames | No rule | "Functions that allocate 4k or more worth of stack must ensure that each page before the final page is touched in order"; `__chkstk` takes the allocation in X15 | No rule |
 | Empty structures as parameters | Not addressed | Not addressed | "Functions may ignore parameters that contain empty struct types" |
+| `long double` | 128 bits, 16-byte alignment (clang probe, 2026-12-26: `sizeof(long double) == 16`, `_Alignof(long double) == 16`, `offsetof(struct { char c; long double ld; }, ld) == 16`) | 64 bits, as `double` (clang probe on `aarch64-pc-windows-msvc`: `sizeof(long double) == 8`, offset 8) | 64 bits, as `double` (clang probe on `arm64-apple-macos`: `sizeof(long double) == 8`, offset 8) |
 
 In `abi/`: `Platform`, `Variadic`, `variadic_arguments`, `rounds_composites_to_eight`,
 `passed_composite_size`, `aligns_register_pairs`, `caller_extends_narrow_arguments`,
-`reserves_platform_register`, `red_zone_bytes`, `callee_saved`, `composite_by_reference`
-and `stack_argument_alignment`.
+`reserves_platform_register`, `red_zone_bytes`, `callee_saved`, `composite_by_reference`,
+`stack_argument_alignment`, `MemberField`, `round_up`, `member_alignment`,
+`member_offsets`, `member_size`, `long_double_layout` and `MAX_MEMBER_ALIGNMENT`.
 
 ## System calls on macOS
 
@@ -92,6 +94,14 @@ dynamic base, so the loader honours `0x140000000`, and the code is PC-relative a
 
 Argument classification by type (HFAs and HVAs, short vectors, 128-bit
 integers across two registers), the placement of floating-point arguments,
-the layout of a composite from its members, the Windows stack probe, and the
-frame record itself. Each needs the type layout of `compiler/abi/layout`,
+the Windows stack probe, and the frame record itself. Member layout is
+modelled: `member_offsets`, `member_size` and `member_alignment` place a
+composite's members in declaration order, each at the cursor rounded up to
+its own alignment, with the whole size rounded to the composite's largest
+member alignment — the same rules the x86-64 `abi/layout` crate and the
+semantics' `Layout.Rules.antt` describe, and the same on all three
+operating systems except for `long double`, which Linux keeps at 128 bits
+and Darwin and Windows at 64 (both pinned by clang `offsetof` probes
+across the three aarch64 triples, 2026-12-26). The pieces that remain
+need the type layout of `compiler/abi/layout`,
 which is written for x86-64.
