@@ -55,6 +55,12 @@ The raw pieces the thread path needs, each with its kernel protocol:
 
 ## macOS and Windows
 
+The BSD file-IO quartet rides the same trap: `darwin_read_leaf`,
+`darwin_write_gen_leaf` (the general write beside the fixed-hello
+`darwin_write_leaf`), `darwin_open_leaf` and `darwin_close_leaf` —
+numbers 3, 4, 5 and 6 — and `darwin_exit_leaf` leaves through
+`exit(1)`.
+
 `darwin_mmap_anonymous_leaf` folds the R+W private-anonymous-JIT page
 over the length in X1 — the code-capable page a thread spawner needs
 before planting its trampoline.

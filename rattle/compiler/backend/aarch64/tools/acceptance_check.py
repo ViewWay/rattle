@@ -110,6 +110,14 @@ def main() -> int:
         if not ok9:
             print("[FAIL] runtime leaves vs llvm-mc")
             print(runtime.stdout[-800:])
+        # Every leaf the audit walked must be named in the README's
+        # table — the count can pass while a row drifts.
+        readme = (HERE.parent / "runtime" / "README.md").read_text()
+        names = set(re.findall(r"PASS (\S+) words:", runtime.stdout))
+        missing = sorted(n for n in names if n not in readme)
+        STEPS.append(("runtime README names every leaf", not missing))
+        if missing:
+            print("[FAIL] runtime README names every leaf:", missing)
 
 
     failed = [name for name, ok in STEPS if not ok]
