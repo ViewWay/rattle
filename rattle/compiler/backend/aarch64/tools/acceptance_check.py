@@ -118,6 +118,38 @@ def main() -> int:
         STEPS.append(("runtime README names every leaf", not missing))
         if missing:
             print("[FAIL] runtime README names every leaf:", missing)
+        # The audit's syscall numbers must match the sys table — a
+        # phantom number (like a Darwin exit in the Linux walk) fails
+        # here instead of riding the audit forever.
+        sys_text = (HERE.parent / "sys" / "src" / "lib.rt").read_text()
+        sys_consts = {k: int(v) for k, v in re.findall(
+            r"pub const SYS_([A-Z_0-9]+): u16 = (\d+);", sys_text)}
+        audit_text = (HERE / "audit_runtime_leaves.py").read_text()
+        audit_map = {}
+        for m in re.finditer(r'"([a-z_0-9]+)": (\d+)', audit_text):
+            audit_map[m.group(1)] = int(m.group(2))
+        for m in re.finditer(r'leaf\("([a-z_0-9]+)", \[[^\]]*?movz\((?:8|16), (\d+)\)', audit_text):
+            audit_map[m.group(1)] = int(m.group(2))
+        pairs = {
+            "write": "SYS_WRITE", "getpid": "SYS_GETPID", "gettid": "SYS_GETTID",
+            "sched_yield": "SYS_SCHED_YIELD", "brk": "SYS_BRK", "munmap": "SYS_MUNMAP",
+            "execve": "SYS_EXECVE", "mmap": "SYS_MMAP", "getrandom": "SYS_GETRANDOM",
+            "clock_monotonic": "SYS_CLOCK_GETTIME", "close": "SYS_CLOSE",
+            "read": "SYS_READ", "openat": "SYS_OPENAT", "futex": "SYS_FUTEX",
+            "raw_clone": "SYS_CLONE", "signals_block": "SYS_RT_SIGPROCMASK",
+            "exit": "SYS_EXIT", "exit_group": "SYS_EXIT_GROUP",
+            "exit_thread": "SYS_EXIT", "mmap_anonymous": "SYS_MMAP",
+            "futex_wait": "SYS_FUTEX", "futex_wake": "SYS_FUTEX",
+        }
+        sys_drift = []
+        for label, sysname in pairs.items():
+            base = sysname[4:]  # the constants strip the SYS_ prefix
+            if label in audit_map and base in sys_consts:
+                if sys_consts[base] != audit_map[label]:
+                    sys_drift.append((label, audit_map[label], sysname, sys_consts[base]))
+        STEPS.append(("audit numbers match the sys table", not sys_drift))
+        if sys_drift:
+            print("[FAIL] audit numbers match the sys table:", sys_drift)
 
 
     failed = [name for name, ok in STEPS if not ok]
