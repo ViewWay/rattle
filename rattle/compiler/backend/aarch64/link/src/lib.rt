@@ -983,6 +983,17 @@ pub fn apply_add_abs_lo12_nc(
     code
 }
 
+/// `R_AARCH64_LDST8_ABS_LO12_NC` (and the 16/32-bit forms beside it):
+/// like the ADD, the memory form's imm12 becomes the target's low
+/// twelve bits — same field, same math.
+pub fn apply_ldst_abs_lo12_nc(
+    mut code: Vec<u8>,
+    relocations: &[(u32, u64, i64)],
+) -> Vec<u8> {
+    apply_add_abs_lo12_nc(code, relocations)
+}
+
+/// `R_AARCH64_CALL26` (and `JUMP26` beside it): the imm26 becomes the
 /// `R_AARCH64_CALL26` (and `JUMP26` beside it): the imm26 becomes the
 /// instruction-distance to the target.
 pub fn apply_call26(
