@@ -2484,6 +2484,56 @@ def frintm_8h(rd, rn):
     return _fconv(0x4E799800, 0x4E799800, True, rd, rn)
 
 
+def fmax_8h(rd, rn, rm):
+    return _vec3(0x4E403400, rd, rn, rm)
+
+
+def fmin_8h(rd, rn, rm):
+    return _vec3(0x4EC03400, rd, rn, rm)
+
+
+def fmaxnm_8h(rd, rn, rm):
+    return _vec3(0x4E400400, rd, rn, rm)
+
+
+def fminnm_8h(rd, rn, rm):
+    return _vec3(0x4EC00400, rd, rn, rm)
+
+
+def fdiv_8h(rd, rn, rm):
+    return _vec3(0x6E403C00, rd, rn, rm)
+
+
+def fabs_8h(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x4EF8F800 | (rn << 5) | rd)
+
+
+def fneg_8h(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x6EF8F800 | (rn << 5) | rd)
+
+
+def fsqrt_8h(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x6EF9F800 | (rn << 5) | rd)
+
+
+def fcmp_h(rn, rm):
+    if rn > 31 or rm > 31:
+        return None
+    return le(0x1EE12000 | (rm << 16) | (rn << 5))
+
+
+def fcmp_h_zero(rn):
+    if rn > 31:
+        return None
+    return le(0x1EE02008 | (rn << 5))
+
+
 def crc32b_w(rd, rn, rm):
     return le(0x1AC24000 | (rm << 16) | (rn << 5) | rd) if reg(rd, rn, rm) else None
 
@@ -7410,6 +7460,8 @@ MODEL = {f.__name__: f for f in (
     sqrdmlah_s, sqrdmlsh_s, sdot_2s, sdot_4s, udot_2s, udot_4s,
     fadd_8h, fsub_8h, fmul_8h, fmla_8h, fmls_8h,
     frintn_8h, frintp_8h, frintm_8h,
+    fmax_8h, fmin_8h, fmaxnm_8h, fminnm_8h, fdiv_8h,
+    fabs_8h, fneg_8h, fsqrt_8h, fcmp_h, fcmp_h_zero,
     ld1_2s_post_imm, st1_2s_post_imm, ld1_1d_post_x,
     ld1r_16b_post_imm, ld1r_4s_post_imm, ld1r_2d_post_x,
     ld1_lane_b_post_imm, st1_lane_b_post_imm, ld1_lane_h_post_imm, st1_lane_d_post_imm,
@@ -8687,9 +8739,19 @@ def asm(name: str, a: list) -> str | None:
     if name in ("fadd_8h", "fsub_8h", "fmul_8h", "fmla_8h", "fmls_8h"):
         mn = name.split("_")[0]
         return f"{mn} v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
+    if name in ("fmax_8h", "fmin_8h", "fmaxnm_8h", "fminnm_8h", "fdiv_8h"):
+        mn = name.rsplit("_", 1)[0]
+        return f"{mn} v{a[0]}.8h, v{a[1]}.8h, v{a[2]}.8h"
     if name in ("frintn_8h", "frintp_8h", "frintm_8h"):
         mn, arr = name.rsplit("_", 1)
         return f"{mn} v{a[0]}.{arr}, v{a[1]}.{arr}"
+    if name in ("fabs_8h", "fneg_8h", "fsqrt_8h"):
+        mn = name.rsplit("_", 1)[0]
+        return f"{mn} v{a[0]}.8h, v{a[1]}.8h"
+    if name == "fcmp_h":
+        return f"fcmp h{a[0]}, h{a[1]}"
+    if name == "fcmp_h_zero":
+        return f"fcmp h{a[0]}, #0.0"
     if name == "ld1_2s_post_imm":
         return f"ld1 {{v{a[0]}.2s}}, [x{a[1]}], #8"
     if name == "st1_2s_post_imm":

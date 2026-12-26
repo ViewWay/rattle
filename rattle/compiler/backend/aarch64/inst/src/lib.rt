@@ -9345,6 +9345,71 @@ pub fn frintm_8h(rd: u8, rn: u8) -> Option<[u8; 4]> {
     fp_convert(0x4E79_9800, 0x4E79_9800, true, rd, rn)
 }
 
+/// Encodes `FMAX Vd.8H, Vn.8H, Vm.8H`.
+pub fn fmax_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4E40_3400, rd, rn, rm)
+}
+
+/// Encodes `FMIN Vd.8H, Vn.8H, Vm.8H`.
+pub fn fmin_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EC0_3400, rd, rn, rm)
+}
+
+/// Encodes `FMAXNM Vd.8H, Vn.8H, Vm.8H`, the NaN-suppressing twin.
+pub fn fmaxnm_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4E40_0400, rd, rn, rm)
+}
+
+/// Encodes `FMINNM Vd.8H, Vn.8H, Vm.8H`.
+pub fn fminnm_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x4EC0_0400, rd, rn, rm)
+}
+
+/// Encodes `FDIV Vd.8H, Vn.8H, Vm.8H`.
+pub fn fdiv_8h(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
+    vector_3(0x6E40_3C00, rd, rn, rm)
+}
+
+/// Encodes `FABS Vd.8H, Vn.8H`.
+pub fn fabs_8h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x4EF8_F800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FNEG Vd.8H, Vn.8H`.
+pub fn fneg_8h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x6EF8_F800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FSQRT Vd.8H, Vn.8H`.
+pub fn fsqrt_8h(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x6EF9_F800 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `FCMP Hn, Hm`, the scalar half-precision compare.
+pub fn fcmp_h(rn: u8, rm: u8) -> Option<[u8; 4]> {
+    if rn > 31 || rm > 31 {
+        return None;
+    }
+    Some((0x1EE1_2000 | ((rm as u32) << 16) | ((rn as u32) << 5)).to_le_bytes())
+}
+
+/// Encodes `FCMP Hn, #0.0`.
+pub fn fcmp_h_zero(rn: u8) -> Option<[u8; 4]> {
+    if rn > 31 {
+        return None;
+    }
+    Some((0x1EE0_2008 | ((rn as u32) << 5)).to_le_bytes())
+}
+
 /// Encodes `FSUB Vd.2S, Vn.2S, Vm.2S`.
 pub fn fsub_2s(rd: u8, rn: u8, rm: u8) -> Option<[u8; 4]> {
     vector_3(0x0EA0_D400, rd, rn, rm)
