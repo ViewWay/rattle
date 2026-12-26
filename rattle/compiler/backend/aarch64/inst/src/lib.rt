@@ -2330,6 +2330,33 @@ pub fn movi_16b(rd: u8, imm8: u8) -> Option<[u8; 4]> {
     mod_imm(1, 0, 0b1110, imm8, rd)
 }
 
+/// Encodes `MOVI Vd.8B, #imm8`, the half-register bytemask broadcast.
+pub fn movi_8b(rd: u8, imm8: u8) -> Option<[u8; 4]> {
+    mod_imm(0, 0, 0b1110, imm8, rd)
+}
+
+/// Encodes `MOVI Vd.8H, #imm8`, broadcasting a byte to halfword lanes.
+pub fn movi_8h(rd: u8, imm8: u8) -> Option<[u8; 4]> {
+    mod_imm(1, 0, 0b1000, imm8, rd)
+}
+
+/// Encodes `MOVI Vd.4S, #imm8, MSL #shift`, the sign-extending mask;
+/// the shift is 8 or 16.
+pub fn movi_4s_msl(rd: u8, imm8: u8, msl: u32) -> Option<[u8; 4]> {
+    if msl != 8 && msl != 16 {
+        return None;
+    }
+    mod_imm(1, 0, if msl == 8 { 0b1100 } else { 0b1101 }, imm8, rd)
+}
+
+/// Encodes `MOVI Vd.2S, #imm8, MSL #shift`, the half-width twin.
+pub fn movi_2s_msl(rd: u8, imm8: u8, msl: u32) -> Option<[u8; 4]> {
+    if msl != 8 && msl != 16 {
+        return None;
+    }
+    mod_imm(0, 0, if msl == 8 { 0b1100 } else { 0b1101 }, imm8, rd)
+}
+
 // Table lookup and its zeroing variant on one register table.
 
 /// Encodes `TBL Vd.16B, {Vn.16B}, Vm.16B`, byte table lookup.
@@ -9397,6 +9424,14 @@ pub fn dup_2s_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
         return None;
     }
     Some((0x0E04_0C00 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
+}
+
+/// Encodes `DUP Vd.8B, Wn`, the half-register broadcast.
+pub fn dup_8b_w(rd: u8, rn: u8) -> Option<[u8; 4]> {
+    if rd > 31 || rn > 31 {
+        return None;
+    }
+    Some((0x0E01_0C00 | ((rn as u32) << 5) | rd as u32).to_le_bytes())
 }
 
 /// Encodes `DUP Vd.2D, Xn`.

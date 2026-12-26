@@ -3037,6 +3037,12 @@ def dup_16b_w(rd, rn):
     return le(0x4e010c00 | (rn << 5) | rd)
 
 
+def dup_8b_w(rd, rn):
+    if rd > 31 or rn > 31:
+        return None
+    return le(0x0e010c00 | (rn << 5) | rd)
+
+
 def dup_8h_w(rd, rn):
     if rd > 31 or rn > 31:
         return None
@@ -4645,6 +4651,26 @@ def mvni_4s_lsl(rd, imm8, shift):
 
 def movi_16b(rd, imm8):
     return mod_imm(1, 0, 0b1110, imm8, rd)
+
+
+def movi_8b(rd, imm8):
+    return mod_imm(0, 0, 0b1110, imm8, rd)
+
+
+def movi_8h(rd, imm8):
+    return mod_imm(1, 0, 0b1000, imm8, rd)
+
+
+def movi_4s_msl(rd, imm8, msl):
+    if msl not in (8, 16):
+        return None
+    return mod_imm(1, 0, 0b1100 if msl == 8 else 0b1101, imm8, rd)
+
+
+def movi_2s_msl(rd, imm8, msl):
+    if msl not in (8, 16):
+        return None
+    return mod_imm(0, 0, 0b1100 if msl == 8 else 0b1101, imm8, rd)
 
 
 def tbl_16b(rd, rn, rm):
@@ -7222,7 +7248,7 @@ MODEL = {f.__name__: f for f in (
     sshll_8h_b, ushll_8h_b,
     uzp1_16b, uzp1_8h, uzp1_2s, uzp2_16b, uzp2_4h, uzp2_8h, uzp2_2s,
     tbl_8b_16b_1reg, tbl_8b_16b_2reg, tbl_8b_16b_3reg, tbl_8b_16b_4reg, tbx_8b_16b_1reg, tbx_8b_16b_2reg, tbx_8b_16b_3reg, tbx_8b_16b_4reg,
-    dup_16b_w, dup_8h_w, dup_4h_w, dup_2s_w, dup_2d_x, ins_vv_1b, ins_vv_2h,
+    dup_16b_w, dup_8h_w, dup_4h_w, dup_2s_w, dup_8b_w, dup_2d_x, ins_vv_1b, ins_vv_2h,
     addp_2d, addp_8h, uaddlp_8h_16b,
     ld1r_8h, ld1r_2s, ld1r_2d, ld2r_16b, ld2r_8h, ld2r_2d, ld3r_16b, ld3r_8h, ld3r_4s, ld3r_2d, ld4r_16b, ld4r_8h, ld4r_4s, ld4r_2d,
     ld2_8h, ld3_8b, ld3_16b, ld3_4h, ld3_8h, ld3_2s, ld3_4s, ld3_2d, ld4_8b, ld4_16b, ld4_4h, ld4_8h, ld4_2s, ld4_4s, ld4_2d, st1_8b, st1_8h, st1_2s, st1_2d, st2_8h,
@@ -7277,7 +7303,8 @@ MODEL = {f.__name__: f for f in (
     smlal2_4s_h, umlsl_8h_b, smlsl2_2d_s, sqdmlal_4s_h, sqdmlsl2_2d_s, sqdmull_2d_s,
     fcvtns_4s, fcvtnu_4s, fcvtps_2d, fcvtms_4s, fcvtas_4s, fcvtau_2d, frintp_4s, frintz_4s,
     uzp1_4h, uzp2_8b, zip1_2d, zip2_4s, trn1_8b, uzp1_2d,
-    movi_4h, movi_2s, movi_4s_lsl, mvni_4s_lsl, movi_16b, tbl_16b, tbx_16b,
+    movi_4h, movi_2s, movi_4s_lsl, mvni_4s_lsl, movi_16b, movi_8b, movi_8h,
+    movi_4s_msl, movi_2s_msl, tbl_16b, tbx_16b,
     sxtl_8b_h, uxtl_4s_h, smov_w_b, smov_w_h, smov_x_s, shl_4h,
     sqshrn_4h_s, sqrshrn_8b_h, uqrshrn_4h_s, uqxtn_4h_s, sqxtn_2s_d, sqxtn2_4s_d,
     sqxtun_4h_s, sqxtun2_8h_s, uqxtn_2s_d, uqxtn2_4s_d,
@@ -8458,6 +8485,8 @@ def asm(name: str, a: list) -> str | None:
         return f"dup v{a[0]}.4H, w{a[1]}"
     if name == "dup_2s_w":
         return f"dup v{a[0]}.2S, w{a[1]}"
+    if name == "dup_8b_w":
+        return f"dup v{a[0]}.8b, w{a[1]}"
     if name == "dup_2d_x":
         return f"dup v{a[0]}.2D, x{a[1]}"
     if name == "ins_vv_1b":
@@ -9114,6 +9143,14 @@ def asm(name: str, a: list) -> str | None:
         return f"mvni v{a[0]}.4s, #{a[1]}, lsl #{a[2]}"
     if name == "movi_16b":
         return f"movi v{a[0]}.16b, #{a[1]}"
+    if name == "movi_8b":
+        return f"movi v{a[0]}.8b, #{a[1]}"
+    if name == "movi_8h":
+        return f"movi v{a[0]}.8h, #{a[1]}"
+    if name == "movi_4s_msl":
+        return f"movi v{a[0]}.4s, #{a[1]}, msl #{a[2]}"
+    if name == "movi_2s_msl":
+        return f"movi v{a[0]}.2s, #{a[1]}, msl #{a[2]}"
     if name == "movi_d":
         return f"movi d{a[0]}, #{a[1]}"
     if name == "sxtl_8b_h":
@@ -11141,7 +11178,8 @@ def check_constants(lib: Path) -> int:
         "vector_shift_r": ["sshr_16b"], "ldst1_post": ["ld1_16b_post_x"],
         "ldst1_post_imm": ["ld1_16b_post_imm"], "vector_narrow_shift": ["sshr_16b"],
         "vector_narrow_shift_r": ["sqrshrun_8b_h"],
-        "mod_imm": ["movi_4h", "movi_2s", "movi_4s_lsl", "mvni_4s_lsl", "movi_16b"],
+        "mod_imm": ["movi_4h", "movi_2s", "movi_4s_lsl", "mvni_4s_lsl", "movi_16b",
+                    "movi_8b", "movi_8h", "movi_4s_msl", "movi_2s_msl"],
         "by_element_4s": ["mul_4s_elt", "mla_4s_elt"],
         "by_element_2s": ["fmla_2s_elt", "fmls_2s_elt"],
         "by_element_8h": ["mul_8h_elt", "mla_8h_elt"],
