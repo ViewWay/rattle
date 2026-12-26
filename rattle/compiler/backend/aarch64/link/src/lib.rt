@@ -1029,11 +1029,19 @@ pub fn apply_relocation(
         R_AARCH64_ADR_PREL_PG_HI21 => {
             apply_adrp_prel_pg_hi21(code, image_base, &[(offset, target, addend)])
         }
-        R_AARCH64_ADD_ABS_LO12_NC | R_AARCH64_LDST8_ABS_LO12_NC => {
+        R_AARCH64_ADD_ABS_LO12_NC | R_AARCH64_LDST8_ABS_LO12_NC
+        | R_AARCH64_LDST16_ABS_LO12_NC | R_AARCH64_LDST32_ABS_LO12_NC => {
             apply_add_abs_lo12_nc(code, &[(offset, target, addend)])
         }
         R_AARCH64_CALL26 | R_AARCH64_JUMP26 => {
             apply_call26(code, image_base, &[(offset, target, addend)])
+        }
+        R_AARCH64_ABS32 => {
+            let mut one = code;
+            let word = ((target as i64) - (image_base as i64) + addend) as i32;
+            let at = offset as usize;
+            one[at..at + 4].copy_from_slice(&word.to_le_bytes());
+            one
         }
         R_AARCH64_ABS64 => {
             let mut one = code;
