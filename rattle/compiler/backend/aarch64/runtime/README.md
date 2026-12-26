@@ -55,6 +55,10 @@ The raw pieces the thread path needs, each with its kernel protocol:
 
 ## macOS and Windows
 
+`auxv_page_size_leaf` is the one looped scan — its branch
+instructions ride the inst encoders the model audits, outside the
+fixed-count walk — and `exit_leaf` is `exit_group`'s two-word alias.
+
 The BSD file-IO quartet rides the same trap: `darwin_read_leaf`,
 `darwin_write_gen_leaf` (the general write beside the fixed-hello
 `darwin_write_leaf`), `darwin_open_leaf` and `darwin_close_leaf` —
