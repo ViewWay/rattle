@@ -4,8 +4,11 @@ use super::{
     Rvalue, SaturatingOp, Statement, UnaryOp, Width,
     FloatCmpOp, FloatOp,
     Callee, compile, compile_mir_function, compile_mir_program, compile_program, frame_bytes,
+    External, Relocatable, compile_mir_relocatable,
     sized,
 };
+
+use aarch64_assembler::{R_AARCH64_CALL26, Relocation};
 
 fn add(local: u32, rvalue: Rvalue) -> Statement {
     Statement::Assign(local, rvalue)
@@ -1055,4 +1058,127 @@ fn refuses(statements: &[MirStatement<'static>], expected: Refusal) {
     let body = mir_body(statements);
     let function = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
     assert_eq!(compile_mir_function(&function), Err(expected));
+}
+
+// ---- The relocatable route, through `compile_mir_relocatable` ----
+
+#[test]
+fn mir_relocatable_exports_the_call_as_a_relocation() {
+    // The same shape the program route compiles, but the `BL` keeps the
+    // zero-offset placeholder word `llvm-mc` reads as `bl .`, and the
+    // call exports as one `R_AARCH64_CALL26` entry at its own offset.
+    let target = ItemId::from_bits(7);
+    let body = mir_body(&[
+        MirStatement::Call(
+            2,
+            FunctionRef::Function(target, List::empty()),
+            List::new(&[MirOperand::Copy(0), MirOperand::Copy(1)]),
+        ),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let entry = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    let out = compile_mir_relocatable(&entry, &[External {
+        item: target,
+        name: b"far",
+    }]);
+    assert_eq!(out, Ok(Relocatable {
+        text: words(&[
+            0xFF, 0x83, 0x00, 0xD1, 0xFE, 0x0F, 0x00, 0xF9, 0xE0, 0x03, 0x00, 0xF9,
+            0xE1, 0x07, 0x00, 0xF9, 0xE9, 0x03, 0x40, 0xF9, 0xE0, 0x03, 0x09, 0xAA,
+            0xE9, 0x07, 0x40, 0xF9, 0xE1, 0x03, 0x09, 0xAA, 0x00, 0x00, 0x00, 0x94,
+            0xE9, 0x0B, 0x00, 0xF9, 0xE9, 0x0B, 0x40, 0xF9, 0xE9, 0x03, 0x00, 0xF9,
+            0xE0, 0x03, 0x40, 0xF9, 0xFE, 0x0F, 0x40, 0xF9, 0xFF, 0x83, 0x00, 0x91,
+            0xC0, 0x03, 0x5F, 0xD6,
+        ]),
+        defines: Vec::from([0u32]),
+        externals: Vec::from([b"far".to_vec()]),
+        relocations: Vec::from([Relocation {
+            offset: 32,
+            symbol: 0,
+            kind: R_AARCH64_CALL26,
+            addend: 0,
+        }]),
+    }));
+}
+
+#[test]
+fn mir_relocatable_indexes_externals_in_call_order() {
+    // The first call names its external slot 0, the second slot 1, and a
+    // repeat of the first keeps slot 0: the indices follow the order the
+    // calls were made, which is what `jump_symbol` exports and what the
+    // object's external list holds.
+    let first = ItemId::from_bits(3);
+    let second = ItemId::from_bits(5);
+    let body = mir_body(&[
+        MirStatement::Call(2, FunctionRef::Function(second, List::empty()), List::empty()),
+        MirStatement::Call(3, FunctionRef::Function(first, List::empty()), List::empty()),
+        MirStatement::Call(2, FunctionRef::Function(second, List::empty()), List::empty()),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let entry = mir_fn(&[], &[Ty::U64, Ty::U64, Ty::U64, Ty::U64], &body);
+    let out = compile_mir_relocatable(&entry, &[
+        External { item: second, name: b"second" },
+        External { item: first, name: b"first" },
+    ]).expect("the two-external function compiles");
+    assert_eq!(out.defines, Vec::from([0u32]));
+    assert_eq!(out.externals, Vec::from([b"second".to_vec(), b"first".to_vec()]));
+    assert_eq!(out.relocations, Vec::from([
+        Relocation { offset: 8, symbol: 0, kind: R_AARCH64_CALL26, addend: 0 },
+        Relocation { offset: 16, symbol: 1, kind: R_AARCH64_CALL26, addend: 0 },
+        Relocation { offset: 24, symbol: 0, kind: R_AARCH64_CALL26, addend: 0 },
+    ]));
+    // The placeholder words sit where the entries say: the two-word
+    // prologue comes first, and each bare call is two words, the `BL`
+    // then the result store.
+    let mut places = Vec::new();
+    for (index, word) in out.text.chunks(4).enumerate() {
+        if word == [0x00, 0x00, 0x00, 0x94][..] {
+            places.push((index * 4) as u32);
+        }
+    }
+    assert_eq!(places, Vec::from([8u32, 16, 24]));
+}
+
+#[test]
+fn mir_relocatable_refuses_what_the_plain_route_refuses() {
+    let named = ItemId::from_bits(7);
+    let foreign = Vec::from([External {
+        item: named,
+        name: b"far",
+    }]);
+    // An item the external list does not have has no program to carry it.
+    assert_eq!(
+        relocates(
+            FunctionRef::Function(ItemId::from_bits(9), List::empty()),
+            &foreign,
+        ),
+        Err(Refusal::NoSuchFunction),
+    );
+    // A generic instantiation needs the monomorphization no object holds.
+    assert_eq!(
+        relocates(
+            FunctionRef::Function(named, List::new(&[GenericArg::Known(0)])),
+            &foreign,
+        ),
+        Err(Refusal::UnsupportedCallee),
+    );
+    // And the body's own rules hold without a program, too.
+    let body = mir_body(&[]);
+    let function = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    assert_eq!(
+        compile_mir_relocatable(&function, &foreign),
+        Err(Refusal::MissingReturn),
+    );
+}
+
+/// Calls `callee` in an entry of two `i64` parameters and one `i64`
+/// variable, compiled relocatably against `externals`.
+fn relocates(callee: FunctionRef<'static>, externals: &[External<'_>])
+             -> Result<Relocatable, Refusal> {
+    let body = mir_body(&[
+        MirStatement::Call(2, callee, List::empty()),
+        MirStatement::Return(MirOperand::Copy(2)),
+    ]);
+    let function = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    compile_mir_relocatable(&function, externals)
 }

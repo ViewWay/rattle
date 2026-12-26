@@ -10,6 +10,7 @@ use driver::{Error, Session};
 use engine::Mode;
 use files::Memory;
 use limits::{CompilationConfig, EffortConfig};
+use object::Contents;
 use pool::Pool;
 
 const ROOT: &str = "src/lib.rt";
@@ -319,4 +320,65 @@ pub fn safe(x: u64, y: u64) -> u64 {
 ",
         Refusal::Unsupported,
     );
+}
+
+#[test]
+fn a_call_of_a_declared_foreign_takes_the_relocatable_route() {
+    // `f` calls `next`, which the crate declares but no batch of it
+    // lowers: the closure path has nothing to carry the call into, so the
+    // function takes the relocatable form instead. Its `BL` keeps the
+    // zero-offset placeholder word the linker's relocation fills, and the
+    // crate's code refers outside, so the object carries the import the
+    // link layer resolves — where the route used to refuse the call as
+    // `NoSuchFunction`.
+    let mut session = open();
+    let mut files = Memory::new();
+    files.insert(
+        ROOT,
+        "#![targets(\"aarch64-linux\")]
+unsafe extern \"Rattle\" { pub safe fn next(value: u64); }
+pub fn f(x: u64) -> u64 {
+    next(x);
+    x
+}"
+            .as_bytes()
+            .to_vec(),
+    );
+    let pool = Pool::new(1);
+    session.load(&files, ROOT, &pool).expect("it loads");
+
+    let object = session
+        .object(&pool)
+        .expect("the foreign call takes the relocatable route");
+    assert!(
+        object.imports().iter().any(|it| it.name().as_str() == "next"),
+        "the declared foreign is imported"
+    );
+    let mut batches = object.into_batches();
+    assert_eq!(batches.len(), 1);
+    let definitions = batches.pop().expect("the batch has its functions").definitions();
+    assert_eq!(definitions.len(), 1);
+    let definition = definitions.first().expect("the function is defined");
+    if let Contents::Code(code) = definition.contents() {
+        let text = code.bytes();
+        // The zero-offset `BL` placeholder, the word `llvm-mc` reads as
+        // `bl .`: four bytes of 0x94000000 in the little-endian order.
+        let mut place = 0;
+        let mut found = false;
+        'words: while place + 4 <= text.len() {
+            if text[place] == 0x00
+                && text[place + 1] == 0x00
+                && text[place + 2] == 0x00
+                && text[place + 3] == 0x94
+            {
+                found = true;
+                place = text.len();
+            } else {
+                place += 4;
+            }
+        }
+        assert!(found, "the call keeps its placeholder word");
+    } else {
+        assert!(false, "the definition holds code");
+    }
 }

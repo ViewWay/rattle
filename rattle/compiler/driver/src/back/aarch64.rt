@@ -13,17 +13,30 @@
 //! subset of the MIR does not carry comes back as a [`Refusal`], worded as
 //! the x86 [`codegen::Refusal`] that the failure channel already reports.
 //!
+//! A function whose calls name an item no batch of the crate lowers — a
+//! foreign declaration, or a target of another session — takes the
+//! relocatable form instead: [`compile_mir_relocatable`] compiles it as an
+//! object of its own whose every direct call keeps a zero-offset `BL`
+//! placeholder, the word a linker's `R_AARCH64_CALL26` relocation fills
+//! from the external's name and the merged layout's real distance. The
+//! references land in `Compiled.outside` like the x86 route's, so the
+//! import machinery resolves them; the per-call offsets, indices and kinds
+//! the object route needs are re-derived at build time by compiling
+//! through `compile_mir_relocatable` again, whose product is
+//! deterministic — the object carrier here has no AArch64 relocation
+//! field of its own yet.
+//!
 //! Known narrowness of this slice: a function called from two programs is
-//! lowered once per program, so its bytes appear again under each caller; a
-//! call of an item no batch of the crate names refuses as `NoSuchFunction`;
-//! and a program's bytes stay whole under its entry's symbol, with no
-//! relocations, so `outside` stays empty until the relocatable route is in.
+//! lowered once per program, so its bytes appear again under each caller;
+//! a call of an item neither a batch nor a declaration of the crate names
+//! still refuses as `NoSuchFunction`; and a program's bytes stay whole
+//! under its entry's symbol.
 
 use crate::back::Compiled;
 use crate::checked::Checked;
 use crate::error::{Error, Failure};
 use crate::outputs::Errors;
-use baseline::{Callee, Refusal, compile_mir_program};
+use baseline::{Callee, External, Refusal, compile_mir_program, compile_mir_relocatable};
 use base::ItemId;
 use codegen::Named;
 use mir::{AllStatements, Function, FunctionRef, PackedFunction, Statement};
@@ -42,13 +55,22 @@ pub fn compile_checked(checked: &[Arc<Checked>]) -> Result<Vec<Arc<Compiled>>, E
     // in one pass before any program is compiled, so a caller of any batch
     // finds every function of the crate.
     let mut by_id: HashMap<ItemId, (usize, usize)> = HashMap::new();
+    // The names the two kinds of call resolve under: a function's own
+    // symbol for the crate's own functions, a declaration's for what the
+    // crate names but does not lower.
+    let mut names: HashMap<ItemId, Vec<u8>> = HashMap::new();
+    let mut declared: HashMap<ItemId, Vec<u8>> = HashMap::new();
     // The lowering reads the real MIR, so unpack every function once.
     let mut reals: Vec<Vec<Function<'_>>> = Vec::with_capacity(checked.len());
     'batches: for (index, batch) in checked.iter().enumerate() {
         let mut unpacked = Vec::with_capacity(batch.unit.functions().len());
         'known: for (position, named) in batch.unit.functions().iter().enumerate() {
             by_id.insert(named.id(), (index, position));
+            names.insert(named.id(), named.name().as_str().as_bytes().to_vec());
             unpacked.push(named.item().get());
+        }
+        for named in batch.unit.declarations().iter() {
+            declared.insert(named.id(), named.name().as_str().as_bytes().to_vec());
         }
         reals.push(unpacked);
     }
@@ -58,16 +80,31 @@ pub fn compile_checked(checked: &[Arc<Checked>]) -> Result<Vec<Arc<Compiled>>, E
         let functions = batch.unit.functions();
         let mut failures = Vec::new();
         let mut definitions = Vec::with_capacity(functions.len());
+        let mut outside: Vec<(ItemId, Symbol)> = Vec::new();
         'functions: for (position, named) in functions.iter().enumerate() {
-            match program_of(&reals[index][position], &reals, &by_id) {
-                Ok(bytes) => definitions.push(definition_of(named, bytes)),
+            let real = &reals[index][position];
+            let foreign = foreign_callees(real, &by_id, &declared);
+            let made = if foreign.is_empty() {
+                program_of(real, &reals, &by_id).map(|bytes| (bytes, Vec::new()))
+            } else {
+                relocatable_of(real, &by_id, &names, &declared)
+            };
+            match made {
+                Ok((bytes, referred)) => {
+                    definitions.push(definition_of(named, bytes));
+                    for (item, symbol) in referred {
+                        if !outside.iter().any(|known| known.0 == item) {
+                            outside.push((item, symbol));
+                        }
+                    }
+                }
                 Err(refusal) => failures.push(Failure::at_item(named.id(), refused_of(refusal))),
             }
         }
         all.push(Arc::new(Compiled {
             functions: object::Batch::new(definitions),
             declarations: object::Batch::new(Vec::new()),
-            outside: Vec::new(),
+            outside,
             failures,
             layouts: Vec::new(),
             headers: Vec::new(),
@@ -138,6 +175,78 @@ fn definition_of(named: &Named<PackedFunction>, bytes: Vec<u8>) -> Definition {
         Declaration::new(Symbol::Function(named.id()), named.name().clone(), Vec::new()),
         Contents::Code(Code::new(bytes, Vec::new())),
     )
+}
+
+/// The direct targets of this function's calls that no batch of the crate
+/// lowers but a declaration names: the foreign and other-session items the
+/// relocatable form resolves through their symbols. A generic
+/// instantiation, and an item nothing of the crate names, are left to the
+/// lowering, which refuses them by name.
+fn foreign_callees(
+    function: &Function,
+    by_id: &HashMap<ItemId, (usize, usize)>,
+    declared: &HashMap<ItemId, Vec<u8>>,
+) -> Vec<ItemId> {
+    let mut found = Vec::new();
+    let mut statements = AllStatements::new(function.body);
+    'walk: while let Some(statement) = &statements.next() {
+        if let Statement::Call(_, callee, _) = statement
+            && let FunctionRef::Function(item, generics) = callee
+            && generics.len() == 0
+            && !by_id.contains_key(item)
+            && declared.contains_key(item)
+        {
+            found.push(*item);
+        }
+    }
+    found
+}
+
+/// Compiles one function in the relocatable form: every direct call, of
+/// the crate's own functions and of the foreign items alike, becomes an
+/// external the linker resolves by name, so the object stands on its own
+/// apart from its symbol references. The product carries the placeholder
+/// text; the references go out as `(item, Symbol::Function(item))` pairs,
+/// the shape the import machinery reads. The relocation entries the
+/// baseline exported are not carried here — the object model has no
+/// AArch64 call-relocation field yet — and the build route re-derives
+/// them, deterministically, from the same call.
+fn relocatable_of(
+    entry: &Function,
+    by_id: &HashMap<ItemId, (usize, usize)>,
+    names: &HashMap<ItemId, Vec<u8>>,
+    declared: &HashMap<ItemId, Vec<u8>>,
+) -> Result<(Vec<u8>, Vec<(ItemId, Symbol)>), Refusal> {
+    // The externals in first-seen order: the crate's own callees first,
+    // then the foreign ones, each named once.
+    let mut ordered: Vec<(ItemId, Vec<u8>)> = Vec::new();
+    'own: for id in direct_callees(entry, by_id) {
+        if !ordered.iter().any(|known| known.0 == id) {
+            match names.get(&id) {
+                Some(name) => ordered.push((id, name.clone())),
+                None => {}
+            }
+        }
+    }
+    'foreign: for id in foreign_callees(entry, by_id, declared) {
+        if !ordered.iter().any(|known| known.0 == id) {
+            match declared.get(&id) {
+                Some(name) => ordered.push((id, name.clone())),
+                None => {}
+            }
+        }
+    }
+    let mut externals: Vec<External> = Vec::with_capacity(ordered.len());
+    let mut referred: Vec<(ItemId, Symbol)> = Vec::with_capacity(ordered.len());
+    for (id, name) in &ordered {
+        externals.push(External {
+            item: *id,
+            name,
+        });
+        referred.push((*id, Symbol::Function(*id)));
+    }
+    let relocatable = compile_mir_relocatable(entry, &externals)?;
+    Ok((relocatable.text, referred))
 }
 
 /// The x86 wording of the baseline's refusal. The two backends name alike

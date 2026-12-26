@@ -26,7 +26,7 @@
 #[cfg(test)]
 mod tests;
 
-use aarch64_assembler::{Assembler, Label, RelativeOp};
+use aarch64_assembler::{Assembler, Label, RelocatedOp, RelativeOp, Relocation, Symbol};
 use inst::{
     COND_VC, COND_VS, add_x, add_x_ext, adds_x, and_x,
     and_x_imm, asr_x, asrv_x, b_cond, b_x,
@@ -192,6 +192,9 @@ pub enum Statement {
     Store(Operand, Operand),
     /// Calls function number `index` of the program with up to eight
     /// arguments and keeps its result in the local, as `mir::Statement::Call`.
+    /// The relocatable route takes the indexes past the program's own
+    /// functions as the external slots [`compile_mir_relocatable`] names;
+    /// the plain program route refuses such an index.
     Call(Local, u32, Vec<Operand>),
     /// Runs the first arm whose value equals the operand, or the last body:
     /// `mir::Statement::Switch` on an integer, as a chain of comparisons.
@@ -286,6 +289,7 @@ pub fn compile_program(program: &Program) -> Result<Vec<u8>, Refusal> {
     let mut pass = Pass {
         a: Assembler::new(),
         entry_points: Vec::new(),
+        relocatable: false,
     };
     for function in &program.functions {
         if function.locals > MAX_LOCALS {
@@ -375,6 +379,80 @@ pub fn compile_mir_program(
         functions.push(mir_function(callees[position].function, &targets)?);
     }
     compile_program(&Program { functions: functions })
+}
+
+/// An out-of-program target of [`compile_mir_relocatable`]: the item the
+/// function's calls name, and the name the linker resolves them under.
+#[derive(Debug, Clone, Copy)]
+pub struct External<'a> {
+    pub item: ItemId,
+    pub name: &'a [u8],
+}
+
+/// The relocatable export of one function: the shape `link::LinkObject`
+/// takes its text, externals and relocations from. The text keeps the
+/// zero-offset placeholder word in every external call, `externals` names
+/// them in the order the calls were made, and every relocation carries
+/// the placeholder's byte offset, the external's index, the verified
+/// `R_AARCH64_CALL26` kind and a zero addend. `defines` holds the byte
+/// offsets of the functions the object itself carries, which here is the
+/// entry alone at zero: the caller names its own symbol, and a call that
+/// names that same symbol resolves through its definition at link time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relocatable {
+    pub text: Vec<u8>,
+    pub defines: Vec<u32>,
+    pub externals: Vec<Vec<u8>>,
+    pub relocations: Vec<Relocation>,
+}
+
+/// Compiles one function of the real MIR as a relocatable object of its
+/// own: every direct call becomes a `BL` whose offset a linker's
+/// `R_AARCH64_CALL26` relocation fills from the external's name and the
+/// merged layout's real distance. The same subset of the MIR compiles as
+/// in [`compile_mir_function`], with the calls resolved against
+/// `externals` instead of a program: an item the list does not have is
+/// [`Refusal::NoSuchFunction`], and every other refusal carries over
+/// unchanged. The caller feeds the fields to `link::LinkObject`, naming
+/// the function's own symbol at offset zero.
+pub fn compile_mir_relocatable(
+    function: &MirFunction<'_>,
+    externals: &[External<'_>],
+) -> Result<Relocatable, Refusal> {
+    let mut targets = Vec::new();
+    for position in 0..externals.len() {
+        targets.push((externals[position].item, (position + 1) as u32));
+    }
+    let lowered = mir_function(function, &targets)?;
+    let mut pass = Pass {
+        a: Assembler::new(),
+        entry_points: Vec::new(),
+        relocatable: true,
+    };
+    let entry = pass.a.new_label();
+    pass.entry_points.push(entry.label());
+    pass.a.bind(entry);
+    pass.locals = lowered.locals;
+    pass.prologue(lowered.params);
+    pass.block(&lowered.body)?;
+    pass.epilogue();
+    let (text, relocations) = match pass.a.finish_relocatable() {
+        Ok(both) => both,
+        // The one error `finish` can give here is an offset that does not
+        // fit, which for this one-function layout means the frame: the
+        // same word the program route reports it under.
+        Err(_) => return Err(Refusal::FrameTooLarge),
+    };
+    let mut names = Vec::new();
+    for position in 0..externals.len() {
+        names.push(externals[position].name.to_vec());
+    }
+    Ok(Relocatable {
+        text,
+        defines: Vec::from([0u32]),
+        externals: names,
+        relocations,
+    })
 }
 
 /// The mirror [`Function`] a real function lowers onto, with `targets`
@@ -758,6 +836,9 @@ struct Pass {
     a: Assembler,
     locals: u32,
     entry_points: Vec<Label>,
+    /// Whether a call index past `entry_points` names an external slot of
+    /// [`compile_mir_relocatable`] instead of refusing.
+    relocatable: bool,
 }
 
 impl Pass {
@@ -844,15 +925,22 @@ impl Pass {
                     if arguments.len() > 8 {
                         return Err(Refusal::TooManyArguments);
                     }
-                    let entry = match self.entry_points.get(*index as usize) {
-                        Some(entry) => *entry,
-                        None => return Err(Refusal::NoSuchFunction),
-                    };
                     for (position, argument) in arguments.iter().enumerate() {
                         self.operand(*argument);
                         self.word(mov_x(position as u8, FIRST_TEMPORARY));
                     }
-                    self.a.jump(RelativeOp::BL, entry);
+                    match self.entry_points.get(*index as usize) {
+                        Some(entry) => self.a.jump(RelativeOp::BL, *entry),
+                        // The relocatable route fills this word at link
+                        // time, from the external's name and the merged
+                        // layout's real distance.
+                        None if self.relocatable => {
+                            self.a.jump_symbol(RelocatedOp::Call, Symbol {
+                                index: *index - self.entry_points.len() as u32,
+                            });
+                        }
+                        None => return Err(Refusal::NoSuchFunction),
+                    }
                     self.word(str_x_uimm(0, 31, (*local * 8) as u16));
                 }
                 Statement::Switch(scrutinee, arms, otherwise) => {

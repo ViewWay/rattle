@@ -24,6 +24,32 @@ use runtime::{
     hello_macos, hello_start, hello_windows_block, WINDOWS_DLL, WINDOWS_IAT_OFFSET, WINDOWS_IMPORTS,
 };
 
+use base::ItemId;
+use baseline::{External, compile_mir_function, compile_mir_relocatable};
+use mir::{BodyBuf, Entry, FunctionRef, Generics, List, Mode, Ty};
+
+fn mir_fn<'a>(params: &'a [Ty], vars: &'a [Ty], body: &BodyBuf) -> mir::Function<'a> {
+    mir::Function {
+        generics: Generics {
+            parameter_count: 0,
+            terms: List::empty(),
+        },
+        parameters: List::new(params),
+        result: Ty::I64,
+        variables: List::new(vars),
+        entry: Entry::Start,
+        body: body.as_body(),
+    }
+}
+
+fn mir_body<'a>(statements: &[mir::Statement<'a>]) -> BodyBuf {
+    let mut buffer = BodyBuf::new();
+    for statement in statements {
+        buffer.push(statement);
+    }
+    buffer
+}
+
 fn bytes(words: &[[u8; 4]]) -> Vec<u8> {
     let mut out = Vec::new();
     for word in words {
@@ -1510,4 +1536,81 @@ fn classifies_tls_symbols_and_patches_tprel() {
         }
         _ => panic!("a tls relocation on a text symbol refuses"),
     }
+}
+
+#[test]
+fn a_relocatable_function_links_against_its_callee() {
+    // The shape the driver's aarch64 route hands `link_objects`: the
+    // caller's text comes out of `compile_mir_relocatable`, its `BL`
+    // keeping the zero-offset placeholder, and the callee is an object
+    // of its own defining the name the caller's relocation resolves.
+    let target = ItemId::from_bits(7);
+    let helper = mir_body(&[
+        mir::Statement::Assign(
+            0,
+            mir::Rvalue::Binary(
+                mir::BinaryOp::Add(Mode::Wrapping),
+                Ty::I64,
+                mir::Operand::Copy(0),
+                mir::Operand::Copy(1),
+            ),
+        ),
+        mir::Statement::Return(mir::Operand::Copy(0)),
+    ]);
+    let callee_fn = mir_fn(&[Ty::I64, Ty::I64], &[], &helper);
+    let body = mir_body(&[
+        mir::Statement::Call(
+            2,
+            FunctionRef::Function(target, List::empty()),
+            List::new(&[mir::Operand::Copy(0), mir::Operand::Copy(1)]),
+        ),
+        mir::Statement::Return(mir::Operand::Copy(2)),
+    ]);
+    let caller_fn = mir_fn(&[Ty::I64, Ty::I64], &[Ty::I64], &body);
+    let caller = compile_mir_relocatable(&caller_fn, &[External {
+        item: target,
+        name: b"far",
+    }]).expect("the caller compiles relocatable");
+    let callee = compile_mir_function(&callee_fn).expect("the callee compiles");
+    let mut relocations = Vec::new();
+    for entry in &caller.relocations {
+        relocations.push((entry.offset, entry.symbol, entry.kind, entry.addend));
+    }
+    let base = LOAD_ADDRESS + code_offset() as u64;
+    let file = match link_objects(&[
+        LinkObject {
+            text: caller.text,
+            defines: Vec::from([(b"caller".to_vec(), 0u32, false)]),
+            externals: caller.externals,
+            relocations,
+            bss: 0,
+            bss_defines: Vec::new(),
+            tls: 0,
+            tls_defines: Vec::new(),
+        },
+        LinkObject {
+            text: callee,
+            defines: Vec::from([(b"far".to_vec(), 0u32, false)]),
+            externals: Vec::new(),
+            relocations: Vec::new(),
+            bss: 0,
+            bss_defines: Vec::new(),
+            tls: 0,
+            tls_defines: Vec::new(),
+        },
+    ], base) {
+        Ok(file) => file,
+        Err(_) => panic!("the relocatable pair links"),
+    };
+    // The caller is sixteen words and the callee fifteen, so the callee
+    // begins sixty-four bytes in: the placeholder at word 8 carries the
+    // distance the merge produced, imm26 = 8 — the word llvm-mc reads
+    // back as `bl .+32` from its own place.
+    assert_eq!(file.len(), code_offset() + 31 * 4);
+    assert_eq!(
+        &file[code_offset() + 32..code_offset() + 36],
+        &[0x08, 0x00, 0x00, 0x94][..]
+    );
+    // The callee's own bytes ride behind the patched word unchanged.
+    assert_eq!(&file[code_offset() + 64..], &callee[..]);
 }
