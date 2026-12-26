@@ -4,7 +4,8 @@ use super::{macho_executable_with_data,apply_abs64_relocations,object_file,execu
     PE_HEADER_BYTES, PE_IMAGE_BASE, PE_MACHINE_ARM64, PROGRAM_HEADER_BYTES,
     TRAMPOLINE_BYTES, code_offset, entry_address, executable,
     forty_two, linux_program_executable, linux_trampoline, macho_code_offset,
-    macho_executable_proven, macos_forty_two_executable,
+    macho_executable_proven, macho_executable_proven_with_data,
+    macos_forty_two_executable,
     macho_executable, macos_program_executable, macos_trampoline, pe_executable,
 };
 use runtime::{
@@ -447,4 +448,21 @@ fn builds_the_proven_macho_layout() {
           entry_value[6], entry_value[7]][..]);
     // The function starts name the entry offset (uleb 0x350).
     assert_eq!(&image[0x8042..0x8044], &[0x50, 0x06][..]);
+}
+
+#[test]
+fn proven_macho_carries_data() {
+    // The __data section is sized to the data and the bytes sit at the
+    // page after the text, where the prototype read and wrote them on
+    // this machine.
+    let code = [0xD2, 0x80, 0x05, 0x40, 0x30, 0x00, 0x80, 0xD2, 0x01, 0x10, 0x00, 0xD4];
+    let data = [42, 7, 0, 0];
+    let image = macho_executable_proven_with_data(&code, &data);
+    assert_eq!(image.len(), 3 * 0x4000);
+    assert_eq!(&image[0x4000..0x4004], &[42, 7, 0, 0][..]);
+    // The code still sits at the guarded offset.
+    assert_eq!(&image[0x350..0x350 + 12], &code);
+    // The LINKEDIT payloads are unchanged.
+    assert_eq!(&image[0x8020..0x8020 + 11],
+        &[0x00, 0x05, b'_', b'm', b'a', b'i', b'n', 0x08, 0x02, 0x10, 0x00][..]);
 }
