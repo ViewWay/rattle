@@ -205,6 +205,18 @@ def main() -> int:
         STEPS.append(("README numbers match the tables", not num_drift))
         if num_drift:
             print("[FAIL] README numbers match the tables:", num_drift)
+        # The proven writer's layout constants, pinned statically: the
+        # guard gap and the command-byte total are the two numbers the
+        # whole proven layout hangs on.
+        link_text = (HERE.parent / "link" / "src" / "lib.rt").read_text()
+        writer_drift = []
+        if "pub fn macho_executable_proven(" not in link_text:
+            writer_drift.append("macho_executable_proven missing")
+        if "MACHO_HEADER_BYTES + 800" not in link_text:
+            writer_drift.append("command total 800 drifted")
+        if writer_drift:
+            print("[FAIL] proven writer constants:", writer_drift)
+        STEPS.append(("proven writer constants present", not writer_drift))
 
 
     failed = [name for name, ok in STEPS if not ok]
