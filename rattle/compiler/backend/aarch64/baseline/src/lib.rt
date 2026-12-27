@@ -26,7 +26,7 @@
 
 use aarch64_assembler::{Assembler, Label, RelocatedOp, RelativeOp, Relocation, Symbol};
 use inst::{
-    COND_VC, COND_VS, add_x, add_x_ext, adds_x, and_x,
+    COND_VC, COND_VS, add_imm_x, add_x, add_x_ext, adds_x, and_x,
     and_x_imm, asr_x, asrv_x, b_cond, b_x,
     brk0, cbz_x, csinc_x, eor_x, fcmp_d, fmov_d_x, fmov_x_d, ldr_b_uimm,
     ldr_h_uimm, ldr_w_uimm, ldr_x_uimm, ldrsw_x, lslv_x,
@@ -286,6 +286,7 @@ pub enum Refusal {
 pub fn compile_program(program: &Program) -> Result<Vec<u8>, Refusal> {
     let mut pass = Pass {
         a: Assembler::new(),
+        locals: 0,
         entry_points: Vec::new(),
         relocatable: false,
     };
@@ -424,6 +425,7 @@ pub fn compile_mir_relocatable(
     let lowered = mir_function(function, &targets)?;
     let mut pass = Pass {
         a: Assembler::new(),
+        locals: 0,
         entry_points: Vec::new(),
         relocatable: true,
     };
@@ -894,10 +896,10 @@ impl Pass {
                     self.word(mov_x(11, FIRST_TEMPORARY));
                     self.operand(*value);
                     let store = match *width {
-                        8 => str_b_uimm(x9, 11, 0),
-                        16 => str_h_uimm(x9, 11, 0),
-                        32 => str_w_uimm(x9, 11, 0),
-                        _ => str_x_uimm(x9, 11, 0),
+                        8 => str_b_uimm(FIRST_TEMPORARY, 11, 0),
+                        16 => str_h_uimm(FIRST_TEMPORARY, 11, 0),
+                        32 => str_w_uimm(FIRST_TEMPORARY, 11, 0),
+                        _ => str_x_uimm(FIRST_TEMPORARY, 11, 0),
                     };
                     self.word(store);
                 }
@@ -947,9 +949,9 @@ impl Pass {
                         self.operand(*scrutinee);
                         self.constant_into(SECOND_TEMPORARY, arm.value);
                         self.compare();
-                        self.word(csinc_x(x9, 31, 31, 1)); // CSET X9, EQ
+                        self.word(csinc_x(FIRST_TEMPORARY, 31, 31, 1)); // CSET X9, EQ
                         let next = self.a.new_label();
-                        self.a.jump(RelativeOp::Cbz(x9), next.label());
+                        self.a.jump(RelativeOp::Cbz(FIRST_TEMPORARY), next.label());
                         self.block(&arm.body)?;
                         self.a.jump(RelativeOp::B, end.label());
                         self.a.bind(next);
@@ -1025,214 +1027,254 @@ impl Pass {
             Width::Bits32 => 31,
         };
         match (width, signed) {
-            (Width::Bits32, false) => self.word(and_x_imm(x9, x9, 0xFFFF_FFFF)),
-            (_, false) => self.word(ubfm_x(x9, x9, 0, imms as u8)),
-            (_, true) => self.word(sbfm_x(x9, x9, 0, imms as u8)),
+            (Width::Bits32, false) => {
+                self.word(and_x_imm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0xFFFF_FFFF))
+            }
+            (_, false) => {
+                self.word(ubfm_x(FIRST_TEMPORARY, FIRST_TEMPORARY, 0, imms as u8))
+            }
+            (_, true) => {
+                self.word(sbfm_x(FIRST_TEMPORARY, FIRST_TEMPORARY, 0, imms as u8))
+            }
         }
     }
 
     fn rvalue(&mut self, rvalue: &Rvalue) {
-        let x9 = FIRST_TEMPORARY;
-        let x10 = SECOND_TEMPORARY;
-        match rvalue {
-            Rvalue::Operand(operand) => self.operand(*operand),
-            Rvalue::AddressOf(local) => {
-                // ADD X9, SP, #8 * local: register 31 is SP in the immediate form.
-                self.word(add_imm_x(x9, 31, (*local * 8) as u16));
-            }
-            Rvalue::Load(address) => {
-                self.operand(*address);
-                self.word(ldr_x_uimm(x9, x9, 0));
-            }
+        match *rvalue {
+            Rvalue::Operand(operand) => self.operand(operand),
+            Rvalue::AddressOf(local) => self.address_of(local),
+            Rvalue::Load(address) => self.load(address),
             Rvalue::Narrow(width, signed, operand) => {
-                self.operand(*operand);
-                self.narrow(*width, *signed);
+                self.operand(operand);
+                self.narrow(width, signed);
             }
-            Rvalue::Offset(address, bytes) => {
-                self.operand(*address);
-                self.word(mov_x(11, x9));
-                self.operand(*bytes);
-                self.word(add_x(x9, 11, x9));
+            Rvalue::Offset(address, bytes) => self.offset(address, bytes),
+            Rvalue::LoadSized(width, signed, address) => self.load_sized(width, signed, address),
+            Rvalue::Saturating(op, signed, left, right) => self.saturating(op, signed, left, right),
+            Rvalue::Checked(op, left, right) => self.checked(op, left, right),
+            Rvalue::Unary(op, operand) => self.unary(op, operand),
+            Rvalue::Float(op, left, right) => self.float(op, left, right),
+            Rvalue::FloatCmp(op, left, right) => self.float_cmp(op, left, right),
+            Rvalue::Binary(op, left, right) => self.binary(op, left, right),
+        }
+    }
+
+    /// ADD X9, SP, #8 * local: register 31 is SP in the immediate form.
+    fn address_of(&mut self, local: Local) {
+        self.word(add_imm_x(FIRST_TEMPORARY, 31, (local * 8) as u16));
+    }
+
+    /// X9 = the 64-bit word at the address.
+    fn load(&mut self, address: Operand) {
+        self.operand(address);
+        self.word(ldr_x_uimm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0));
+    }
+
+    /// X9 += the number of bytes, wrapping.
+    fn offset(&mut self, address: Operand, bytes: Operand) {
+        self.operand(address);
+        self.word(mov_x(11, FIRST_TEMPORARY));
+        self.operand(bytes);
+        self.word(add_x(FIRST_TEMPORARY, 11, FIRST_TEMPORARY));
+    }
+
+    /// X9 = the `width`-bit word at the address, widened back to 64 bits.
+    fn load_sized(&mut self, width: u32, signed: bool, address: Operand) {
+        self.operand(address);
+        match (width, signed) {
+            (64, _) => self.word(ldr_x_uimm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0)),
+            (32, true) => self.word(ldrsw_x(FIRST_TEMPORARY, FIRST_TEMPORARY, 0)),
+            (32, false) => self.word(ldr_w_uimm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0)),
+            (8, false) => {
+                self.word(ldr_b_uimm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0));
+                self.narrow(Width::Bits8, false)
             }
-            Rvalue::LoadSized(width, signed, address) => {
-                self.operand(*address);
-                match (*width, *signed) {
-                    (64, _) => self.word(ldr_x_uimm(x9, x9, 0)),
-                    (32, true) => self.word(ldrsw_x(x9, x9, 0)),
-                    (32, false) => self.word(ldr_w_uimm(9, 9, 0)),
-                    (8, false) => {
-                        self.word(ldr_b_uimm(9, 9, 0));
-                        self.narrow(Width::Bits8, false)
-                    }
-                    (8, true) => {
-                        self.word(ldr_b_uimm(9, 9, 0));
-                        self.narrow(Width::Bits8, true)
-                    }
-                    (16, false) => {
-                        self.word(ldr_h_uimm(9, 9, 0));
-                        self.narrow(Width::Bits16, false)
-                    }
-                    (16, true) => {
-                        self.word(ldr_h_uimm(9, 9, 0));
-                        self.narrow(Width::Bits16, true)
-                    }
-                    _ => panic!("not a width"),
-                }
+            (8, true) => {
+                self.word(ldr_b_uimm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0));
+                self.narrow(Width::Bits8, true)
             }
-            Rvalue::Saturating(op, signed, left, right) => {
-                self.operand(*left);
-                self.word(mov_x(x10, x9));
-                self.operand(*right);
-                // The values pass through the scalar D lanes of V16 and V17,
-                // caller-saved registers the calling convention does not keep.
-                self.word(fmov_d_x(16, 9));
-                self.word(fmov_d_x(17, 10));
-                let saturate = match (op, signed) {
-                    (SaturatingOp::Add, true) => sqadd_d,
-                    (SaturatingOp::Add, false) => uqadd_d,
-                    (SaturatingOp::Sub, true) => sqsub_d,
-                    (SaturatingOp::Sub, false) => uqsub_d,
-                };
-                self.word(saturate(16, 16, 17));
-                self.word(fmov_x_d(9, 16));
+            (16, false) => {
+                self.word(ldr_h_uimm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0));
+                self.narrow(Width::Bits16, false)
             }
-            Rvalue::Checked(op, left, right) => {
-                self.operand(*left);
-                self.word(mov_x(x10, x9));
-                self.operand(*right);
-                match op {
-                    CheckedOp::Add => {
-                        self.word(adds_x(x9, x9, x10));
-                        // A branch's offset counts from its own address: the
-                        // trap is one instruction on, the result two.
-                        self.word(b_cond(2, COND_VC)); // VC: no overflow, past the trap
-                    }
-                    CheckedOp::Sub => {
-                        self.word(subs_x(x9, x9, x10));
-                        self.word(b_cond(2, COND_VC)); // VC: no underflow, past the trap
-                    }
-                    CheckedOp::Mul => {
-                        self.word(smulh_x(11, x9, x10));
-                        self.word(mul_x(12, x9, x10));
-                        self.word(asr_x(13, 12, 63));
-                        let compare = 0xEB00_001F | ((13u32) << 16) | ((11u32) << 5);
-                        self.word(Some(compare.to_le_bytes())); // CMP X11, X13
-                        // EQ: the high half is the sign extension, so no
-                        // overflow; the MOV of the result is two on.
-                        self.word(b_cond(2, 0));
-                    }
-                    CheckedOp::Div => {
-                        // SDIV never traps: a zero divisor returns 0 and
-                        // MIN / -1 returns MIN, so both are tested first.
-                        // X9 is the divisor and X10 the dividend here; the
-                        // BRK is eight instructions after the first CMP.
-                        let zero = 0xF100_013Fu32; // CMP X9, #0
-                        self.word(Some(zero.to_le_bytes()));
-                        self.word(b_cond(8, 0)); // EQ: the divisor is zero, to the trap
-                        let minus_one = 0xB100_053Fu32; // CMN X9, #1
-                        self.word(Some(minus_one.to_le_bytes()));
-                        self.word(b_cond(4, 1)); // NE: an ordinary divisor, to the SDIV
-                        let negate = 0xEB0A_03ECu32; // NEG$ X12, X10: V iff X10 is MIN
-                        self.word(Some(negate.to_le_bytes()));
-                        self.word(b_cond(4, COND_VS)); // VS: MIN / -1 overflows, to the trap
-                        self.word(mov_x(x9, 12)); // -dividend, the true quotient
-                        self.word(sdiv_x(x9, x10, x9)); // the ordinary quotient
-                        self.word(b_x(2)); // the quotient is in X9; skip the trap
-                    }
-                }
-                self.word(brk0());
-                if *op == CheckedOp::Mul {
-                    self.word(mov_x(x9, 12));
-                }
+            (16, true) => {
+                self.word(ldr_h_uimm(FIRST_TEMPORARY, FIRST_TEMPORARY, 0));
+                self.narrow(Width::Bits16, true)
             }
-            Rvalue::Unary(op, operand) => {
-                self.operand(*operand);
-                match op {
-                    UnaryOp::Neg => self.word(sub_x(x9, 31, x9)),
-                    UnaryOp::Not => self.word(orn_x(x9, 31, x9, 0, 0)),
-                    UnaryOp::FNeg => {
-                        self.word(fmov_d_x(16, 9));
-                        self.word(fneg_d(16, 16));
-                        self.word(fmov_x_d(9, 16));
-                    }
-                }
+            _ => panic!("not a width"),
+        }
+    }
+
+    /// The pair through the scalar D lanes of V16 and V17, then X9 saturated.
+    fn saturating(&mut self, op: SaturatingOp, signed: bool, left: Operand, right: Operand) {
+        self.operand(left);
+        self.word(mov_x(SECOND_TEMPORARY, FIRST_TEMPORARY));
+        self.operand(right);
+        // The values pass through the scalar D lanes of V16 and V17,
+        // caller-saved registers the calling convention does not keep.
+        self.word(fmov_d_x(16, 9));
+        self.word(fmov_d_x(17, 10));
+        if op == SaturatingOp::Add {
+            if signed {
+                self.word(sqadd_d(16, 16, 17));
+            } else {
+                self.word(uqadd_d(16, 16, 17));
             }
-            Rvalue::Float(op, left, right) => {
-                self.operand(*left);
-                self.word(mov_x(x10, x9));
-                self.operand(*right);
-                self.word(fmov_d_x(16, 9));
-                self.word(fmov_d_x(17, 10));
-                let operate = match op {
-                    FloatOp::Add => fadd_d,
-                    FloatOp::Sub => fsub_d,
-                    FloatOp::Mul => fmul_d,
-                    FloatOp::Div => fdiv_d,
-                };
-                self.word(operate(16, 16, 17));
-                self.word(fmov_x_d(9, 16));
-            }
-            Rvalue::FloatCmp(op, left, right) => {
-                self.operand(*left);
-                self.word(mov_x(x10, x9));
-                self.operand(*right);
-                self.word(fmov_d_x(16, 9));
-                self.word(fmov_d_x(17, 10));
-                self.word(fcmp_d(16, 17));
-                // CSET is CSINC against zero with the condition inverted:
-                // GE for Lt, NE for Eq, LE for Gt.
-                let inverted = match op {
-                    FloatCmpOp::Lt => 0xA,
-                    FloatCmpOp::Eq => 0x1,
-                    FloatCmpOp::Gt => 0xD,
-                };
-                self.word(csinc_x(9, 31, 31, inverted));
-            }
-            Rvalue::Binary(op, left, right) => {
-                self.operand(*left);
-                self.word(mov_x(x10, x9));
-                self.operand(*right);
-                let arithmetic = match op {
-                    BinaryOp::Add => Some(add_x(x9, x9, x10)),
-                    BinaryOp::Sub => Some(sub_x(x9, x9, x10)),
-                    BinaryOp::Mul => Some(mul_x(x9, x9, x10)),
-                    BinaryOp::BitAnd => Some(and_x(x9, x9, x10)),
-                    BinaryOp::BitOr => Some(orr_x(x9, x9, x10)),
-                    BinaryOp::BitXor => Some(eor_x(x9, x9, x10)),
-                    BinaryOp::Shl => Some(lslv_x(x9, x9, x10)),
-                    BinaryOp::LShr => Some(lsrv_x(x9, x9, x10)),
-                    BinaryOp::AShr => Some(asrv_x(x9, x9, x10)),
-                    BinaryOp::UDiv => Some(udiv_x(x9, x9, x10)),
-                    BinaryOp::SDiv => Some(sdiv_x(x9, x9, x10)),
-                    _ => None,
-                };
-                if let Some(word) = arithmetic {
-                    self.word(Some(word));
-                    return;
-                }
-                if *op == BinaryOp::URem || *op == BinaryOp::SRem {
-                    // X11 = X9 / X10, then X9 = X9 - X11 * X10.
-                    if *op == BinaryOp::URem {
-                        self.word(udiv_x(11, x9, x10));
-                    } else {
-                        self.word(sdiv_x(11, x9, x10));
-                    }
-                    self.word(msub_x(x9, 11, x10, x9));
-                    return;
-                }
-                self.compare();
-                // CSET is CSINC Xd, XZR, XZR with the condition inverted.
-                let inverted = match op {
-                    BinaryOp::Eq => 1, // NE
-                    BinaryOp::Ne => 0, // EQ
-                    BinaryOp::Lt => 10, // GE
-                    BinaryOp::Le => 12, // GT
-                    BinaryOp::Gt => 13, // LE
-                    BinaryOp::Ge => 11, // LT
-                    _ => panic!("not a comparison"),
-                };
-                self.word(csinc_x(x9, 31, 31, inverted));
+        } else {
+            if signed {
+                self.word(sqsub_d(16, 16, 17));
+            } else {
+                self.word(uqsub_d(16, 16, 17));
             }
         }
+        self.word(fmov_x_d(9, 16));
+    }
+
+    /// The pair through the checked integer operations, with a BRK trap.
+    fn checked(&mut self, op: CheckedOp, left: Operand, right: Operand) {
+        self.operand(left);
+        self.word(mov_x(SECOND_TEMPORARY, FIRST_TEMPORARY));
+        self.operand(right);
+        match op {
+            CheckedOp::Add => {
+                self.word(adds_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY));
+                // A branch's offset counts from its own address: the
+                // trap is one instruction on, the result two.
+                self.word(b_cond(2, COND_VC)); // VC: no overflow, past the trap
+            }
+            CheckedOp::Sub => {
+                self.word(subs_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY));
+                self.word(b_cond(2, COND_VC)); // VC: no underflow, past the trap
+            }
+            CheckedOp::Mul => {
+                self.word(smulh_x(11, FIRST_TEMPORARY, SECOND_TEMPORARY));
+                self.word(mul_x(12, FIRST_TEMPORARY, SECOND_TEMPORARY));
+                self.word(asr_x(13, 12, 63));
+                let compare = 0xEB00_001F | ((13u32) << 16) | ((11u32) << 5);
+                self.word(Some(compare.to_le_bytes())); // CMP X11, X13
+                // EQ: the high half is the sign extension, so no
+                // overflow; the MOV of the result is two on.
+                self.word(b_cond(2, 0));
+            }
+            CheckedOp::Div => {
+                // SDIV never traps: a zero divisor returns 0 and
+                // MIN / -1 returns MIN, so both are tested first.
+                // X9 is the divisor and X10 the dividend here; the
+                // BRK is eight instructions after the first CMP.
+                let zero = 0xF100_013Fu32; // CMP X9, #0
+                self.word(Some(zero.to_le_bytes()));
+                self.word(b_cond(8, 0)); // EQ: the divisor is zero, to the trap
+                let minus_one = 0xB100_053Fu32; // CMN X9, #1
+                self.word(Some(minus_one.to_le_bytes()));
+                self.word(b_cond(4, 1)); // NE: an ordinary divisor, to the SDIV
+                let negate = 0xEB0A_03ECu32; // NEG$ X12, X10: V iff X10 is MIN
+                self.word(Some(negate.to_le_bytes()));
+                self.word(b_cond(4, COND_VS)); // VS: MIN / -1 overflows, to the trap
+                self.word(mov_x(FIRST_TEMPORARY, 12)); // -dividend, the true quotient
+                self.word(sdiv_x(FIRST_TEMPORARY, SECOND_TEMPORARY, FIRST_TEMPORARY));
+                self.word(b_x(2)); // the quotient is in X9; skip the trap
+            }
+        }
+        self.word(brk0());
+        if op == CheckedOp::Mul {
+            self.word(mov_x(FIRST_TEMPORARY, 12));
+        }
+    }
+
+    /// X9 = the operand's negation or its complement.
+    fn unary(&mut self, op: UnaryOp, operand: Operand) {
+        self.operand(operand);
+        match op {
+            UnaryOp::Neg => self.word(sub_x(FIRST_TEMPORARY, 31, FIRST_TEMPORARY)),
+            UnaryOp::Not => {
+                self.word(orn_x(FIRST_TEMPORARY, 31, FIRST_TEMPORARY, 0, 0))
+            }
+            UnaryOp::FNeg => {
+                self.word(fmov_d_x(16, 9));
+                self.word(fneg_d(16, 16));
+                self.word(fmov_x_d(9, 16));
+            }
+        }
+    }
+
+    /// X9 = the pair's scalar-D-lane float operation.
+    fn float(&mut self, op: FloatOp, left: Operand, right: Operand) {
+        self.operand(left);
+        self.word(mov_x(SECOND_TEMPORARY, FIRST_TEMPORARY));
+        self.operand(right);
+        self.word(fmov_d_x(16, 9));
+        self.word(fmov_d_x(17, 10));
+        match op {
+            FloatOp::Add => self.word(fadd_d(16, 16, 17)),
+            FloatOp::Sub => self.word(fsub_d(16, 16, 17)),
+            FloatOp::Mul => self.word(fmul_d(16, 16, 17)),
+            FloatOp::Div => self.word(fdiv_d(16, 16, 17)),
+        }
+        self.word(fmov_x_d(9, 16));
+    }
+
+    /// X9 = whether the pair's float comparison holds, CSET with the
+    /// condition inverted: GE for Lt, NE for Eq, LE for Gt.
+    fn float_cmp(&mut self, op: FloatCmpOp, left: Operand, right: Operand) {
+        self.operand(left);
+        self.word(mov_x(SECOND_TEMPORARY, FIRST_TEMPORARY));
+        self.operand(right);
+        self.word(fmov_d_x(16, 9));
+        self.word(fmov_d_x(17, 10));
+        self.word(fcmp_d(16, 17));
+        let inverted = match op {
+            FloatCmpOp::Lt => 0xA,
+            FloatCmpOp::Eq => 0x1,
+            FloatCmpOp::Gt => 0xD,
+        };
+        self.word(csinc_x(FIRST_TEMPORARY, 31, 31, inverted));
+    }
+
+    /// X9 = the pair's integer operation, its remainder as a multiply-subtract,
+    /// or its comparison's CSET.
+    fn binary(&mut self, op: BinaryOp, left: Operand, right: Operand) {
+        self.operand(left);
+        self.word(mov_x(SECOND_TEMPORARY, FIRST_TEMPORARY));
+        self.operand(right);
+        let arithmetic = match op {
+            BinaryOp::Add => Some(add_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::Sub => Some(sub_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::Mul => Some(mul_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::BitAnd => Some(and_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::BitOr => Some(orr_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::BitXor => Some(eor_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::Shl => Some(lslv_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::LShr => Some(lsrv_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::AShr => Some(asrv_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::UDiv => Some(udiv_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            BinaryOp::SDiv => Some(sdiv_x(FIRST_TEMPORARY, FIRST_TEMPORARY, SECOND_TEMPORARY)),
+            _ => None,
+        };
+        if let Some(word) = arithmetic {
+            self.word(Some(word));
+            return;
+        }
+        if op == BinaryOp::URem || op == BinaryOp::SRem {
+            // X11 = X9 / X10, then X9 = X9 - X11 * X10.
+            if op == BinaryOp::URem {
+                self.word(udiv_x(11, FIRST_TEMPORARY, SECOND_TEMPORARY));
+            } else {
+                self.word(sdiv_x(11, FIRST_TEMPORARY, SECOND_TEMPORARY));
+            }
+            self.word(msub_x(FIRST_TEMPORARY, 11, SECOND_TEMPORARY, FIRST_TEMPORARY));
+            return;
+        }
+        self.compare();
+        // CSET is CSINC Xd, XZR, XZR with the condition inverted.
+        let inverted = match op {
+            BinaryOp::Eq => 1,  // NE
+            BinaryOp::Ne => 0,  // EQ
+            BinaryOp::Lt => 10, // GE
+            BinaryOp::Le => 12, // GT
+            BinaryOp::Gt => 13, // LE
+            BinaryOp::Ge => 11, // LT
+            _ => panic!("not a comparison"),
+        };
+        self.word(csinc_x(FIRST_TEMPORARY, 31, 31, inverted));
     }
 }

@@ -39,7 +39,7 @@ use crate::outputs::Errors;
 use baseline::{Callee, External, Refusal, compile_mir_program, compile_mir_relocatable};
 use base::ItemId;
 use codegen::Named;
-use mir::{AllStatements, Function, FunctionRef, PackedFunction, Statement};
+use mir::{Arm, Body, Function, FunctionRef, PackedFunction, Statement};
 use object::{Code, Contents, Declaration, Definition, Symbol};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -128,21 +128,20 @@ fn program_of(
     let mut callees: Vec<Callee> = Vec::new();
     let mut work: Vec<ItemId> = direct_callees(entry, by_id);
     'close: while let Some(id) = work.pop() {
-        if !seen.insert(id) {
-            'close: continue;
-        }
-        let position = match by_id.get(&id) {
-            Some(found) => *found,
-            // `direct_callees` only names the crate's own functions.
-            None => continue,
-        };
-        let real = &reals[position.0][position.1];
-        callees.push(Callee {
-            item: id,
-            function: real,
-        });
-        'reach: for id in direct_callees(real, by_id) {
-            work.push(id);
+        if seen.insert(id) {
+            let position = match by_id.get(&id) {
+                Some(found) => *found,
+                // `direct_callees` only names the crate's own functions.
+                None => continue,
+            };
+            let real = &reals[position.0][position.1];
+            callees.push(Callee {
+                item: id,
+                function: real,
+            });
+            'reach: for id in direct_callees(real, by_id) {
+                work.push(id);
+            }
         }
     }
     compile_mir_program(entry, &callees)
@@ -154,14 +153,9 @@ fn program_of(
 /// call as `NoSuchFunction`.
 fn direct_callees(function: &Function, by_id: &HashMap<ItemId, (usize, usize)>) -> Vec<ItemId> {
     let mut found = Vec::new();
-    let mut statements = AllStatements::new(function.body);
-    'walk: while let Some(statement) = &statements.next() {
-        if let Statement::Call(_, callee, _) = statement
-            && let FunctionRef::Function(item, generics) = callee
-            && generics.len() == 0
-            && by_id.contains_key(item)
-        {
-            found.push(*item);
+    for item in call_targets(function.body) {
+        if by_id.contains_key(&item) {
+            found.push(item);
         }
     }
     found
@@ -188,15 +182,61 @@ fn foreign_callees(
     declared: &HashMap<ItemId, Vec<u8>>,
 ) -> Vec<ItemId> {
     let mut found = Vec::new();
-    let mut statements = AllStatements::new(function.body);
-    'walk: while let Some(statement) = &statements.next() {
-        if let Statement::Call(_, callee, _) = statement
-            && let FunctionRef::Function(item, generics) = callee
-            && generics.len() == 0
-            && !by_id.contains_key(item)
-            && declared.contains_key(item)
-        {
-            found.push(*item);
+    for item in call_targets(function.body) {
+        if !by_id.contains_key(&item) && declared.contains_key(&item) {
+            found.push(item);
+        }
+    }
+    found
+}
+
+/// Every function the body's calls name: its own statements first, then
+/// each nested body's, in the order the statements appear — the preorder
+/// [`AllStatements`] lists a body's statements in. The walk keeps the
+/// bodies it has still to read on a stack, as the interpreter's scopes do.
+fn call_targets(body: Body<'_>) -> Vec<ItemId> {
+    let mut found = Vec::new();
+    let mut waiting: Vec<Body<'_>> = Vec::new();
+    let mut rest = body;
+    'walk: loop {
+        if let Some(statement) = rest.next() {
+            match statement {
+                Statement::Call(_, callee, _) => {
+                    if let FunctionRef::Function(item, generics) = callee {
+                        if generics.len() == 0 {
+                            found.push(item);
+                        }
+                    }
+                }
+                Statement::WithStorage(_, _, inner)
+                | Statement::WithWitness(_, _, _, _, inner)
+                | Statement::Block(inner)
+                | Statement::Loop(inner) => {
+                    waiting.push(rest);
+                    rest = inner;
+                }
+                Statement::Cond(_, on_true, on_false) => {
+                    waiting.push(on_false);
+                    rest = on_true;
+                }
+                Statement::Switch(_, arms, otherwise) => {
+                    waiting.push(otherwise);
+                    // The stack reads last-pushed first, so the arms wait
+                    // in reverse and the first arm's body comes next.
+                    let mut reversed = Vec::new();
+                    for Arm { body: arm_body, .. } in arms {
+                        reversed.push(arm_body);
+                    }
+                    while let Some(arm_body) = reversed.pop() {
+                        waiting.push(arm_body);
+                    }
+                }
+                _ => {}
+            }
+        } else if let Some(next) = waiting.pop() {
+            rest = next;
+        } else {
+            'walk: break;
         }
     }
     found
